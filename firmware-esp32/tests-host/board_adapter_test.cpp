@@ -3,12 +3,23 @@
 #include "miezmerker/memory_stores.hpp"
 #include <cassert>
 #include <algorithm>
+#include <initializer_list>
+#include <iterator>
+#include <vector>
 #include <iostream>
 using namespace miezmerker;
 using namespace miezmerker::esp32;
 using namespace miezmerker::ble;
 using namespace miezmerker::ble_gatt;
 namespace {
+// GCC 15 -Warray-bounds false positive: growing an 8-byte initializer-list
+// vector with insert(). Build each envelope fragment with one allocation.
+template <typename Iterator>
+std::vector<std::uint8_t> fragment_with(std::initializer_list<std::uint8_t> header, Iterator first, Iterator last) {
+    std::vector<std::uint8_t> out(header.size() + static_cast<std::size_t>(std::distance(first, last)));
+    std::copy(first, last, std::copy(header.begin(), header.end(), out.begin()));
+    return out;
+}
 // Durable cells model atomic old/new NVS blobs, including ambiguous failures.
 struct Cell : AtomicBlob {
     Bytes data;
@@ -278,17 +289,16 @@ void endpoint() {
     // authorization later permits another request on this connection.
     assert(decode_frame(router.handle_frame(encode_frame({1, Opcode::ChallengeRequest, {}}), 1))->opcode == Opcode::ChallengeResponse);
     auth.allowed = true;
-    std::vector<std::uint8_t> continuation{0x50, 0x4d, 1, 0,
-        static_cast<std::uint8_t>(update.size()), 0, 12, 0};
-    continuation.insert(continuation.end(), update.begin()+12, update.begin()+24);
+    const auto continuation = fragment_with({0x50, 0x4d, 1, 0,
+        static_cast<std::uint8_t>(update.size()), 0, 12, 0}, update.begin()+12, update.begin()+24);
     assert(decode_frame(router.handle_frame(continuation, 1))->opcode == Opcode::Error);
     router.disconnect();
     assert(decode_frame(router.handle_frame(start, 1))->opcode == Opcode::Error);
     auth.allowed = true;
     for (std::size_t offset = 0; offset < update.size(); offset += 12) {
-        std::vector<std::uint8_t> chunk{0x50, 0x4d, 1, static_cast<std::uint8_t>(offset == 0),
-            static_cast<std::uint8_t>(update.size()), 0, static_cast<std::uint8_t>(offset), 0};
-        chunk.insert(chunk.end(), update.begin()+offset, update.begin()+std::min(offset+12, update.size()));
+        const auto chunk = fragment_with({0x50, 0x4d, 1, static_cast<std::uint8_t>(offset == 0),
+            static_cast<std::uint8_t>(update.size()), 0, static_cast<std::uint8_t>(offset), 0},
+            update.begin()+offset, update.begin()+std::min(offset+12, update.size()));
         const auto response = router.handle_frame(chunk, 1);
         if (offset + 12 < update.size()) assert(response.empty());
         else assert(decode_frame(response)->opcode == Opcode::MetadataResponse);

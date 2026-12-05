@@ -6,6 +6,7 @@
 // corruption, missing pins, unclaimed bootstrap, credential boundaries and
 // persistence compatibility. Hardware power-loss itself is UNVERIFIED here;
 // host fault injection models crash/partial-write recovery only.
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <fstream>
@@ -247,10 +248,15 @@ int main(int argc, char** argv) {
         auto proof_request = ble::encode_frame({1, Opcode::RegistrationTimeProofRequest, ble::encode_claim_receipt(fixture.proof)});
         // Conservative MTU 23: reuse the bounded, ordered receipt envelope.
         for (std::size_t offset = 0; offset < proof_request.size(); offset += 12) {
-            std::vector<std::uint8_t> chunk{0x4e, 0x4d, 1, static_cast<std::uint8_t>(offset == 0),
+            const std::array<std::uint8_t, 8> header{0x4e, 0x4d, 1, static_cast<std::uint8_t>(offset == 0),
                 static_cast<std::uint8_t>(proof_request.size()), static_cast<std::uint8_t>(proof_request.size() >> 8),
                 static_cast<std::uint8_t>(offset), static_cast<std::uint8_t>(offset >> 8)};
-            chunk.insert(chunk.end(), proof_request.begin() + offset, proof_request.begin() + std::min(offset + 12, proof_request.size()));
+            const auto end = std::min(offset + 12, proof_request.size());
+            // Sized once, no insert/realloc: GCC 15 -Warray-bounds flags the
+            // unreachable growth path of an 8-byte initializer-list vector.
+            std::vector<std::uint8_t> chunk(header.size() + (end - offset));
+            std::copy(header.begin(), header.end(), chunk.begin());
+            std::copy(proof_request.begin() + offset, proof_request.begin() + end, chunk.begin() + header.size());
             assert(endpoint.write(Characteristic::ClaimReceipt, chunk, 23, 1300, 0) == AccessResult::ok);
         }
         response = ble::decode_frame(endpoint.value(Characteristic::ClaimReceipt));
