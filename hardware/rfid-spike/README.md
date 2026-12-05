@@ -139,7 +139,11 @@ python firmware-esp32/tools/serial_capture.py --port <PORT> --seconds 60 --outpu
 `idf.py -p <PORT> monitor` also works but resets the board on connect (normal
 reboot, no data loss; Ctrl+] exits). The native USB port re-enumerates after
 reset; if the port disappears, wait and re-select it. If flashing fails, hold
-BOOT while tapping RESET to enter the ROM download mode — but note that the
+BOOT while tapping RESET to enter the ROM download mode. If a capture/monitor
+reset leaves the board in the ROM loader (`waiting for download`, observed once
+with `serial_capture.py --reset` on 2026-12-05), boot the application with
+`python -m esptool --chip esp32c3 --port <PORT> --before no-reset --after watchdog-reset chip-id`
+(no flash write) and capture again without `--reset`. Note that the
 firmware arms a factory reset only after BOOT is held ≥ 12 s **twice**; a
 short BOOT press never resets identity. Do not use `erase-flash`.
 

@@ -60,7 +60,7 @@ std::uint64_t now_us() { return static_cast<std::uint64_t>(esp_timer_get_time())
 void log_stats(const FrameAssembler& assembler, const LogSink& sink) {
     const auto line = format_stats(assembler.stats(), sink.limiter.suppressed_total());
     // Idle TTL UART reads HIGH; a persistent LOW/break hints at inverted or RS-232 levels.
-    ESP_LOGI(tag, "stats rx=GPIO%d %d8%c%d level=%d %s", rx_pin, baud, parity_name, stop_count,
+    ESP_LOGI(tag, "stats rx=GPIO%d %d 8%c%d level=%d %s", rx_pin, baud, parity_name, stop_count,
         gpio_get_level(static_cast<gpio_num_t>(rx_pin)), line.c_str());
 }
 
