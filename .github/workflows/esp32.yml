@@ -87,11 +87,17 @@ jobs:
           assert bool(config.get('MM_DEV_UART_DIAG')) == (variant == 'uart-diag')
           if variant == 'uart-diag':
               assert config['MM_DEV_UART_DIAG_RX_PIN'] == 4 and config['MM_DEV_GPIO_RFID_PIN'] == 3
+          # #203: production UART RFID reader everywhere except the UART1-owning diagnostics.
+          assert bool(config.get('MM_RFID_UART_READER')) == (variant != 'uart-diag')
+          if variant != 'uart-diag':
+              assert config['MM_RFID_MODULE_ID'] == 'MM-RFID-0001' and config['MM_RFID_UART_RX_PIN'] == 4
           elf = f'firmware-esp32/idf/build-ci-{variant}/miezmerker-node.elf'
           symbols = subprocess.check_output(['riscv32-esp-elf-nm', '-C', elf], text=True)
           assert ('DevButtonReader::poll' in symbols) == (variant in ('dev', 'signed-dev', 'uart-diag'))
           assert ('uart_diag::FrameAssembler' in symbols) == (variant == 'uart-diag')
           assert ('start_dev_uart_sniffer' in symbols) == (variant == 'uart-diag')
+          assert ('rfid::UartRfidReader::poll' in symbols) == (variant != 'uart-diag')
+          assert ('Uart1RfidSource::start' in symbols) == (variant != 'uart-diag')
           if variant == 'uart-diag':
               result = subprocess.run(['idf.py', '-C', 'firmware-esp32/idf',
                   '-B', str(pathlib.Path('firmware-esp32/idf/build-ci-uart-release-reject').resolve()),

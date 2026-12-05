@@ -206,6 +206,11 @@ oscilloscope waveform, supply current, behavior at 9 V supply.
 
 ## Hand-over to step 2 (production driver)
 
+> Implemented in #203: production driver `firmware-esp32/src/rfid_uart_reader.cpp`
+> and module card [`MM-RFID-0001`](../rfid-modules/MM-RFID-0001/README.md). The
+> production reader and these diagnostics both use UART1 and are mutually
+> exclusive (`sdkconfig.uart-diag` disables the production reader).
+
 The measured format above is sufficient to start step 2. It implements a
 separate `RfidReader` adapter (no raw dumps, no development flag) that:
 
