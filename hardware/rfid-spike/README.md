@@ -5,21 +5,22 @@ the reader's actual serial framing from **received raw bytes** before any
 protocol parser exists. Step 2 (a production UART RFID driver behind the
 existing `RfidReader` port) is a separate follow-up.
 
-> **Status: physical measurements UNVERIFIED.** Firmware and host tests exist;
-> no divider voltage, waveform, baud rate, frame or chip read has been recorded
-> with real hardware yet. Every field marked UNVERIFIED below must be filled
-> from a real bench session, never from simulated bytes.
+> **Status (bench session 2026-12-05):** divider level, UART format, frame
+> layout, checksum and repeat behavior are **confirmed with real hardware** and
+> one real chip (decoded number matched the chip's printed number). Still
+> UNVERIFIED: oscilloscope waveform, supply current budget, a second chip and
+> holds longer than ~16 s. Never mark anything confirmed from simulated bytes.
 
 ## Hardware facts and limits
 
 | Item | Known | Status |
 | --- | --- | --- |
 | Reader module | 5–9 V FDX-B animal-chip reader, pins `+5–9V`, `GND`, `TXD`, `RXD`, `ANT1/ANT2` | Exact model/ID unknown |
-| Supply for tests | 5 V | Current budget UNVERIFIED |
+| Supply for tests | 5 V | Reads stable; current budget UNVERIFIED |
 | Antenna | Already on `ANT1/ANT2` | Never connect the coil to the ESP32 board |
-| Unloaded `TXD` vs `GND` | ≈ 5 V DC (multimeter) | Waveform/idle polarity UNVERIFIED |
-| Interface type | Hypothesis: 5-V TTL UART, idle HIGH | Could be true ±RS-232 or inverted — verify first |
-| Baud/format | Hypothesis 9600 8N1, maybe 8N2 | **Not** confirmed device properties |
+| Unloaded `TXD` vs `GND` | ≈ 5 V DC (multimeter) | Idle HIGH confirmed; no scope capture (UNVERIFIED) |
+| Interface type | 5-V TTL UART, non-inverted, idle HIGH | **Confirmed** by error-free decoding (no scope) |
+| Baud/format | 9600 Bd, 8 data bits, no parity, ≥ 1 stop bit | **Confirmed** (1 vs 2 stop bits indistinguishable for an 8N1 receiver) |
 | Reader `RXD` | Left **unconnected** | Never send unknown commands |
 
 ISO 11784/11785 defines the air interface and the 64-bit FDX-B ID, **not** the
@@ -46,7 +47,9 @@ connected it shifts the HIGH level by only a few tens of mV.
 Before connecting the divider node to GPIO4:
 
 1. Power the reader from 5 V, measure `TXD`–`GND` again, then measure the
-   divider node–`GND`: expect ≈ 3.0 V idle. **UNVERIFIED (not yet measured).**
+   divider node–`GND`: expect ≈ 3.0 V idle. **Measured 2.99 V at GPIO4 idle
+   (2026-12-05, reader powered, divider connected).** No data arrived until a
+   solder fault was fixed: if all stats counters stay 0, check joints first.
 2. If available, check the node with an oscilloscope/logic analyzer: idle HIGH,
    start bits LOW, swing 0 V…≈3 V, no negative voltage. A negative or inverted
    idle level means RS-232: **stop** and use a proper level converter instead.
@@ -153,32 +156,71 @@ To try another hypothesis (e.g. 8N2, 19200 Bd), change only the
 
 ## Bench test procedure and results
 
-Record each session; mark it UNVERIFIED until done on real hardware.
+Bench session 2026-12-05: ESP32-C3 SuperMini, firmware `f368fc0` (`uart-diag`
+profile, 9600 8N1, gap 20 ms), reader on 5 V, one real FDX-B animal chip.
 
 | # | Test | Expected observation | Result |
 | --- | --- | --- | --- |
-| 0 | Divider node idle voltage (reader powered) | ≈ 3.0 V | UNVERIFIED |
-| 1 | Idle, no chip, 60 s | Stats `level=1`, no frames, no errors (or a periodic heartbeat frame) | UNVERIFIED |
-| 2 | Reader powered, no chip in field | Same as 1, or periodic "no tag" frames | UNVERIFIED |
-| 3 | Same chip presented 10× | Repeated identical frames; note length, start/end bytes, checksum position, repeat interval | UNVERIFIED |
-| 4 | Second chip | Frames differ only in ID (and checksum) bytes | UNVERIFIED |
-| 5 | Baud/format sweep if 1–4 show framing errors or garbage | Clean frames with no `framing`/`parity` flags at exactly one setting | UNVERIFIED |
+| 0 | Divider node idle voltage (reader powered) | ≈ 3.0 V | **2.99 V** ✓ |
+| 1 | Idle, no chip, several minutes | No frames, no errors | **No output**, `level=1`, 0 errors ✓ (no heartbeat) |
+| 2 | Reader powered, no chip in field | Same as 1 | Same as 1 ✓ (no "no tag" frames) |
+| 3a | Same chip passed through the field repeatedly | Identical frames, repeat interval | **13 byte-identical frames**, 0 framing/parity/overflow errors; min gap **1235.7 ms**, typical 1.24–1.59 s ✓ |
+| 3b | Chip moved in until the read LED lit, then held still (~16 s), then removed | Repeats while held? | **Exactly 1 frame**; none while held, none on removal ✓ |
+| 4 | Second chip | Frames differ only in ID (and checksum) bytes | UNVERIFIED (no second chip yet) |
+| 5 | Baud/format sweep | Only needed on errors | Not needed: 9600 8N1 error-free ✓ |
 
-Results to fill in (mask chip IDs):
+Confirmed results:
 
-- Confirmed baud / data / parity / stop bits: **UNVERIFIED**
-- Idle level and interface type (TTL / inverted / RS-232): **UNVERIFIED**
-- Frame length, delimiters (e.g. STX/ETX, CR/LF), checksum: **UNVERIFIED**
-- Chip-number representation (binary, ASCII hex, ASCII decimal, country code
-  + national ID split, byte order): **UNVERIFIED**
-- Repeat behavior while a chip stays in the field (interval, deduplication):
-  **UNVERIFIED**
-- Anonymized example telegram(s): **none recorded yet**
+- **Line:** 5-V TTL UART, idle HIGH, 9600 Bd 8N1 (≥ 1 stop bit), divider
+  output 2.99 V. Unsolicited output only; reader `RXD` stayed unconnected.
+- **Frame:** fixed **30 bytes**, `0x02` (STX) … `0x03` (ETX), printable ASCII
+  payload, no CR/LF. Layout (byte offsets):
+
+  | Bytes | Content | Encoding |
+  | --- | --- | --- |
+  | 0 | `0x02` STX | binary |
+  | 1–10 | National ID (38 bit) | 10 ASCII hex digits, **least significant digit first** |
+  | 11–14 | Country / manufacturer code (10 bit) | 4 ASCII hex digits, least significant digit first |
+  | 15 | Data-block flag | ASCII `0`/`1` (observed `0`) |
+  | 16 | Animal-application flag | ASCII `0`/`1` (observed `1`) |
+  | 17–26 | Reserved / extended data | ASCII hex (observed all `0`) |
+  | 27 | Checksum: XOR of bytes 1–26 (ASCII values) | binary |
+  | 28 | Bitwise inverse of byte 27 | binary |
+  | 29 | `0x03` ETX | binary |
+
+- **Decoding check:** reversing the digit order of bytes 1–10 and 11–14 and
+  converting hex → decimal produced exactly the 15-digit number printed for the
+  test chip (country 968, national ID zero-padded to 12 digits). Read in the
+  other direction, both fields would exceed their FDX-B bit widths.
+- **Repeat behavior:** one frame per presentation of a chip; nothing while it
+  stays in the field or when it leaves; reads at least ~1.2 s apart (passes
+  faster than that do not light the read LED and produce no frame).
+- **Anonymized example** (ID and checksum bytes masked; country 968):
+
+  ```text
+  02 XX XX XX XX XX XX XX XX XX XX 38 43 33 30 30 31 30 30 30 30 30 30 30 30 30 30 XX XX 03
+  ```
+
+Still UNVERIFIED: second chip, holds longer than ~16 s (a timed re-report),
+oscilloscope waveform, supply current, behavior at 9 V supply.
 
 ## Hand-over to step 2 (production driver)
 
-Step 2 may start only after the table above is filled from real hardware. It
-then implements a separate `RfidReader` adapter (no raw dumps, no development
-flag), validates frames by the measured delimiter/checksum rules, maps the ID
-to the canonical chip string already used by `Core::record_chip_read`, and
-keeps capture, deduplication, storage, BLE/ACK and backend semantics unchanged.
+The measured format above is sufficient to start step 2. It implements a
+separate `RfidReader` adapter (no raw dumps, no development flag) that:
+
+- resynchronizes on `0x02`, accepts only complete 30-byte frames ending in
+  `0x03`, and rejects frames whose XOR checksum (byte 27) or inverse (byte 28)
+  does not match, or whose ID/country digits are not ASCII hex;
+- decodes both fields with reversed digit order and checks the FDX-B ranges
+  (national ID ≤ 2^38 − 1, country ≤ 1023) before forming the 15-digit decimal
+  number; the exact canonical chip string must be aligned with the one already
+  used by `Core::record_chip_read`;
+- treats a frame as one presentation event. The reader already suppresses
+  repeats while a chip stays in the field, so the existing 2000-ms Core
+  deduplication rarely triggers and visit duration is not observable with this
+  reader. Whether that is acceptable is a step-2 design decision;
+- keeps capture, storage, BLE/ACK and backend semantics unchanged and never
+  logs full chip numbers outside development diagnostics.
+
+Before closing step 2, repeat test 4 (second chip) and a long hold (≥ 60 s).
