@@ -370,3 +370,46 @@ all RNG byte outcomes/rejection, core deduplication, exact BLE record chip bytes
 unclaimed capture with absent UTC, sequence and persistent-adapter reconstruction.
 Existing adapter/auth/ACK/recovery regressions protect downstream behavior.
 Hardware-free GPIO samples do not count as physical button acceptance.
+
+## Development raw UART reader diagnostics (#202)
+
+Receive-only UART sniffer for the real 134.2-kHz FDX-B reader module, used to
+determine baud rate, format and frame layout from **real received bytes** before
+any parser exists. Wiring (5-V `TXD` through a 6.6 kΩ / 9.8 kΩ divider to
+**GPIO4**), safety limits, bench procedure and results live in
+[hardware/rfid-spike](../hardware/rfid-spike/README.md); physical results are
+UNVERIFIED until recorded there.
+
+Only explicit development builds contain it: `MM_DEVELOPMENT_BUILD=ON` plus
+`CONFIG_MM_DEV_UART_DIAG=y` from the separate `sdkconfig.uart-diag` profile.
+Release configure rejects the flag; production images contain no sniffer code
+(CI checks config and symbols for every variant). The RX pin
+(`CONFIG_MM_DEV_UART_DIAG_RX_PIN`, default 4) is rejected at configure and
+compile time when it is a strapping/BOOT pin or equals the #112 GPIO button pin,
+so the GPIO3 mock keeps working in the same build.
+
+```powershell
+Push-Location firmware-esp32/idf
+& ../tools/idf.ps1 -Ccache -IdfArguments @('-B','build-uart-diag','-D',
+  'SDKCONFIG=sdkconfig.local-uart-diag','-D',
+  'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.dev;sdkconfig.uart-diag',
+  '-D','MM_DEVELOPMENT_BUILD=ON','build')
+Pop-Location
+# Flash with flash_board.py --build-dir firmware-esp32/idf/build-uart-diag (no erase).
+```
+
+A separate low-priority task owns UART1 (no TX pin) and blocks on the IDF event
+queue; it never takes the board state mutex and never calls `Core`, storage,
+BLE or HTTP. Frames are delimited by an idle gap, split at 64 bytes, annotated
+with overflow/framing/parity/break flags and dumped as HEX+ASCII on the local
+USB console at most `CONFIG_MM_DEV_UART_DIAG_MAX_FRAMES_PER_SEC` times per
+second; a 10-s stats line reports counters and the RX idle level. Frames can
+contain real chip numbers: keep logs private and mask IDs when sharing.
+
+```powershell
+python scripts/test.py firmware --config Release --test '^esp32-dev-uart-diag$'
+```
+
+The host test covers gap delimitation, loss-free splitting, error attribution
+(including errors without bytes), rate limiting and exact formatting. Synthetic
+bytes never confirm a reader protocol.

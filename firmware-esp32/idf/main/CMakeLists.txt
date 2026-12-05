@@ -1,7 +1,7 @@
 idf_component_register(SRCS "app_main.cpp" "board.cpp" "nimble_peripheral.cpp"
     "../../src/persistent_state.cpp" "../../src/composition.cpp" INCLUDE_DIRS "." "../../include"
     REQUIRES firmware-core ble-sync offline-auth bt nvs_flash esp_timer esp_driver_gpio
-        esp_driver_usb_serial_jtag bootloader_support mbedtls esp_app_format)
+        esp_driver_usb_serial_jtag esp_driver_uart bootloader_support mbedtls esp_app_format)
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_20)
 # Independent of PROJECT_VER: this ID is local serial diagnostics only.
 add_custom_target(mm-local-build-id
@@ -27,8 +27,19 @@ endif()
 
 # Build profile is independent of sdkconfig so stale development caches fail closed.
 option(MM_DEVELOPMENT_BUILD "Explicit development firmware (never release)" OFF)
-if((CONFIG_MM_DEV_GPIO_RFID OR CONFIG_MM_DEV_SYNTHETIC_INPUT) AND NOT MM_DEVELOPMENT_BUILD)
+if((CONFIG_MM_DEV_GPIO_RFID OR CONFIG_MM_DEV_SYNTHETIC_INPUT OR CONFIG_MM_DEV_UART_DIAG) AND NOT MM_DEVELOPMENT_BUILD)
     message(FATAL_ERROR "Development inputs forbidden in release: use a separate build with -DMM_DEVELOPMENT_BUILD=ON")
+endif()
+if(CONFIG_MM_DEV_UART_DIAG)
+    # Strict pin validation (#202): never share BOOT/strapping or the GPIO mock pin.
+    if(CONFIG_MM_DEV_UART_DIAG_RX_PIN MATCHES "^(2|8|9)$")
+        message(FATAL_ERROR "UART diagnostic RX GPIO${CONFIG_MM_DEV_UART_DIAG_RX_PIN} is a strapping/BOOT pin")
+    endif()
+    if(CONFIG_MM_DEV_GPIO_RFID AND CONFIG_MM_DEV_UART_DIAG_RX_PIN EQUAL CONFIG_MM_DEV_GPIO_RFID_PIN)
+        message(FATAL_ERROR "UART diagnostic RX GPIO${CONFIG_MM_DEV_UART_DIAG_RX_PIN} conflicts with the development GPIO RFID button")
+    endif()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE MM_DEV_UART_DIAG=1)
+    target_sources(${COMPONENT_LIB} PRIVATE dev_uart_sniffer.cpp "../../src/dev_uart_diag.cpp")
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../clock_policy.cmake")
 if(CONFIG_MM_DEV_GPIO_RFID)

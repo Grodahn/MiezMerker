@@ -6,12 +6,15 @@
 // with OfflineAuthSession semantics (single-use challenge, org binding,
 // trusted-time expiry).
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <iostream>
 #include <fstream>
 #include <filesystem>
 #include <memory>
+#include <initializer_list>
+#include <iterator>
 #include <vector>
 
 #include "miezmerker/ble_codec.hpp"
@@ -21,6 +24,14 @@
 #include "miezmerker/memory_stores.hpp"
 
 namespace {
+// GCC 15 -Warray-bounds false positive: growing an 8-byte initializer-list
+// vector with insert(). Build each envelope fragment with one allocation.
+template <typename Iterator>
+std::vector<std::uint8_t> fragment_with(std::initializer_list<std::uint8_t> header, Iterator first, Iterator last) {
+    std::vector<std::uint8_t> out(header.size() + static_cast<std::size_t>(std::distance(first, last)));
+    std::copy(first, last, std::copy(header.begin(), header.end(), out.begin()));
+    return out;
+}
 
 int checks = 0;
 #define CHECK(cond) do { ++checks; if (!(cond)) { \
@@ -378,12 +389,11 @@ void router_fragmented_auth() {
     proof.fill(0xAA);
     const auto frame = encode_frame(Frame{1, Opcode::AuthRequest, encode_auth_request({std::string(900, 'c'), proof})});
     auto fragment = [&](std::size_t offset) {
-        std::vector<std::uint8_t> part{0x4d, 0x4d, 1, static_cast<std::uint8_t>(offset == 0 ? 1 : 0),
-            static_cast<std::uint8_t>(frame.size()), static_cast<std::uint8_t>(frame.size() >> 8),
-            static_cast<std::uint8_t>(offset), static_cast<std::uint8_t>(offset >> 8)};
         const auto end = std::min(offset + 12, frame.size());
-        part.insert(part.end(), frame.begin() + offset, frame.begin() + end);
-        return part;
+        return fragment_with({0x4d, 0x4d, 1, static_cast<std::uint8_t>(offset == 0 ? 1 : 0),
+            static_cast<std::uint8_t>(frame.size()), static_cast<std::uint8_t>(frame.size() >> 8),
+            static_cast<std::uint8_t>(offset), static_cast<std::uint8_t>(offset >> 8)},
+            frame.begin() + offset, frame.begin() + end);
     };
     router.handle_frame(encode_frame(Frame{1, Opcode::ChallengeRequest, {}}), now);
     for (std::size_t offset = 0; offset < frame.size(); offset += 12) {
@@ -568,10 +578,9 @@ void time_evidence_transport() {
     CHECK(evidence.has_anchor);
     std::optional<Frame> confirmed;
     for (std::size_t offset=0;offset<receipt_request.size();offset+=12) {
-        std::vector<std::uint8_t> fragment{0x4f,0x4d,1,static_cast<std::uint8_t>(offset==0),57,0,
-            static_cast<std::uint8_t>(offset),0};
         const auto end=std::min(offset+12,receipt_request.size());
-        fragment.insert(fragment.end(),receipt_request.begin()+offset,receipt_request.begin()+end);
+        const auto fragment=fragment_with({0x4f,0x4d,1,static_cast<std::uint8_t>(offset==0),57,0,
+            static_cast<std::uint8_t>(offset),0},receipt_request.begin()+offset,receipt_request.begin()+end);
         CHECK(fragment.size()<=20 && evidence.has_anchor);
         const auto response=router.handle_frame(fragment,1790899300);
         if(end<receipt_request.size()) CHECK(response.empty()); else confirmed=decode_frame(response);
