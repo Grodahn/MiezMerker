@@ -21,6 +21,64 @@ config MM_DEV_GPIO_RFID_PIN
         SuperMini GPIO3 is unused. GPIO2/8/9 are forbidden strapping/BOOT pins.
         USB18/19 and flash pins are outside this range. Recheck wiring conflicts
         before selecting another pin or adding real reader/RTC hardware.
+config MM_DEV_UART_DIAG
+    bool "Enable development raw UART RFID reader diagnostics (#202)"
+    default n
+    help
+        Explicit development build only (CMake MM_DEVELOPMENT_BUILD=ON; release
+        builds reject this flag). Receives bytes from an external reader TXD on
+        UART1 RX and logs bounded HEX frames on the local USB console only.
+        Never transmits, never parses chips, never calls Core/BLE/HTTP/storage.
+        Raw frames may contain real animal chip numbers: keep logs private.
+        The reader TXD must be level-shifted to 3.3 V (see hardware/rfid-spike).
+config MM_DEV_UART_DIAG_RX_PIN
+    int "UART diagnostic RX GPIO"
+    depends on MM_DEV_UART_DIAG
+    range 0 10
+    default 4
+    help
+        SuperMini GPIO4. GPIO2/8/9 (strapping/BOOT) and the GPIO RFID mock pin
+        are rejected at configure and compile time; USB 18/19 and flash pins
+        are outside this range. The internal pull-up keeps an open input idle HIGH.
+config MM_DEV_UART_DIAG_BAUD
+    int "UART diagnostic baud rate (hypothesis, not a confirmed reader property)"
+    depends on MM_DEV_UART_DIAG
+    range 300 115200
+    default 9600
+choice MM_DEV_UART_DIAG_PARITY
+    prompt "UART diagnostic parity"
+    depends on MM_DEV_UART_DIAG
+    default MM_DEV_UART_DIAG_PARITY_NONE
+config MM_DEV_UART_DIAG_PARITY_NONE
+    bool "None"
+config MM_DEV_UART_DIAG_PARITY_EVEN
+    bool "Even"
+config MM_DEV_UART_DIAG_PARITY_ODD
+    bool "Odd"
+endchoice
+choice MM_DEV_UART_DIAG_STOP_BITS
+    prompt "UART diagnostic stop bits"
+    depends on MM_DEV_UART_DIAG
+    default MM_DEV_UART_DIAG_STOP_BITS_1
+config MM_DEV_UART_DIAG_STOP_BITS_1
+    bool "1"
+config MM_DEV_UART_DIAG_STOP_BITS_2
+    bool "2"
+endchoice
+config MM_DEV_UART_DIAG_FRAME_GAP_MS
+    int "Idle gap that ends a diagnostic frame (ms)"
+    depends on MM_DEV_UART_DIAG
+    range 2 1000
+    default 20
+    help
+        Must cover at least four character times at the selected baud rate.
+config MM_DEV_UART_DIAG_MAX_FRAMES_PER_SEC
+    int "Maximum HEX frame dumps per second"
+    depends on MM_DEV_UART_DIAG
+    range 1 20
+    default 5
+    help
+        Further frames are counted as suppressed instead of flooding the log.
 config MM_FIELD_ALPHA_PHONE_CLOCK
     bool "FIELD_ALPHA_PHONE_CLOCK: accept untrusted session phone time"
     default n
