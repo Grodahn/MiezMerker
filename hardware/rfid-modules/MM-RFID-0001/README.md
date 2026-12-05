@@ -114,7 +114,8 @@ are ≥ ~1.2 s apart. Therefore:
 | 4 | Second, different chip | **UNVERIFIED** | — |
 | 5 | Hold ≥ 60 s | **UNVERIFIED** | — |
 | 6 | Supply current, 9-V supply, scope waveform | **UNVERIFIED** | — |
-| 7 | Production driver (#203) end-to-end on device: real chip → `Core` → persisted observation | See #203 PR hardware section | #203 |
+| 7a | Production driver (#203) on device: real chip frames decoded, unclaimed gate | 7 valid frames, 0 rejected/line errors, all `REJECTED_UNCLAIMED`, nothing stored ✓ | [#203](../../../firmware-esp32/hardware/issue203.md) |
+| 7b | Claimed node: real read → persisted observation → BLE | **UNVERIFIED** on device (host-tested) | #203/#13 |
 | 8 | Range, orientation, interference in realistic setup | **UNVERIFIED** (#3/#4) | — |
 | 9 | Node → PWA → backend end-to-end | Separate (#13) | — |
 
