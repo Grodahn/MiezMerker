@@ -1,154 +1,164 @@
 # MiezMerker
 
-**[English version Below](#english-version)**
+<img src="app/src/assets/branding/logo.png" alt="MiezMerker" width="160">
 
-Hinweise zu gezielten Testbefehlen, kompakten Testprotokollen und der dreistufigen
-Teststrategie stehen unter [Tests](docs/testing.md).
+**Streunerkatzen an Futterstellen wiedererkennen – auch dort, wo es kein Internet gibt.**
 
-Ein explizites lokales Setup mit fünf benannten Katzen, einer Futterstelle und
-Demo-SYSADMIN bietet [DEMO ONLY (#111)](docs/dev-demo.md).
+[English version](#english-version) · [Entwicklungsstand](#entwicklungsstand) · [Lokal ausprobieren](#lokal-ausprobieren) · [Dokumentation](#dokumentation)
 
-**MiezMerker ist eine quelloffene Hardware- und Softwareplattform für Tierheime,
-Tierschutzgruppen und Organisationen, die Streunerkatzen versorgen.** Mithilfe
-kostengünstiger RFID-/ESP32-NapfNodes sollen Katzen an Futterstellen anhand ihres
-Mikrochips erkannt, Beobachtungen vor Ort auch ohne Internet erfasst und daraus
-nützliche Besuchsverläufe für die Tierschutzarbeit abgeleitet werden.
+## Worum geht es?
 
-Das Projekt soll von interessierten Tierheimen und Organisationen frei genutzt
-und selbst betrieben werden können, statt sie an einen proprietären Dienst zu
-binden. Nach erfolgreicher Validierung der Hardware ist als erster praktischer
-Einsatz die Übergabe an ein Tierheim in Düren geplant. Die mandantenfähige
-Architektur ermöglicht es weiteren Tierheimen, dieselbe Software unabhängig
-voneinander einzusetzen.
+MiezMerker ist ein öffentlich entwickeltes Hardware- und Softwareprojekt für Tierheime,
+Tierschutzvereine und Ehrenamtliche, die Streunerkatzen an Futterstellen versorgen.
+Es soll vorhandene Tiermikrochips nutzen, um wiederkehrende Katzen zu erkennen und
+ihre Besuche nachvollziehbar zu machen – ohne dass jede Futterstelle eine
+Internetverbindung benötigt.
 
-MiezMerker wird derzeit aktiv entwickelt und ist **noch kein fertiges System
-zur Tierbeobachtung**. Große Teile der Softwaregrundlage sind bereits vorhanden;
-die praktische Erprobung des RFID-Lesers und der Antenne sowie die abschließenden
-Feldtests stehen noch aus.
+Das System ist für den kostengünstigen Eigenbetrieb durch Tierschutzorganisationen
+konzipiert. Ein erster praktischer Einsatz in einem Tierheim in Düren ist nach
+erfolgreicher Hardware- und Feldvalidierung vorgesehen.
 
-## Warum dieses Projekt?
+> **Entwicklungsstatus: Feld-Alpha / Prototyp.** Backend, Feld-App und flashbare
+> ESP32-Firmware sind vorhanden. Der echte 134,2-kHz-Tierchip-Leser ist noch nicht
+> integriert und der vollständige Hardware-zu-Katzenansicht-Durchlauf noch nicht
+> abgenommen. MiezMerker ist daher noch kein produktionsreifes Tierbeobachtungssystem.
 
-Die Versorgung von Streunerkatzen erfordert oft wiederholte manuelle
-Beobachtungen: Welche Katze kommt zu welcher Futterstelle? Ist ein bekanntes
-Tier zurückgekehrt? Taucht regelmäßig ein bislang unbekannter Mikrochip auf?
+### Was soll MiezMerker im Tierschutz ermöglichen?
 
-MiezMerker soll hierfür eine kostengünstige, offene Alternative bieten:
+- An mehreren Futterstellen nachvollziehen, welche gechipten Katzen dort
+  beobachtet wurden und wann sie zuletzt gesehen wurden.
+- Bekannte Katzen mit eigenen Namen, Stammdaten und Fotos verwalten sowie
+  Beobachtungen unbekannter Chips erkennen, ohne automatisch deren Besitzer
+  zu ermitteln.
+- Näpfe registrieren, Futterstellen zuordnen und historische Zuordnungen erhalten,
+  auch wenn Hardware später umzieht.
+- Beobachtungen mit dem Smartphone vor Ort einsammeln, zwischenspeichern und
+  später bei vorhandener Internetverbindung an den Server übertragen.
+- Mehrere Organisationen unabhängig voneinander betreiben und ausgewählte
+  Informationen zur gemeinsamen Versorgung gezielt freigeben.
 
-- vorhandene Tiermikrochips mit 134,2 kHz zur Identifizierung nutzen;
-- Beobachtungen mit akkubetriebenen ESP32-NapfNodes an Futterstellen erfassen;
-- das Auslesen vor Ort auch ohne Internetverbindung ermöglichen;
-- Beobachtungen später über eine browserbasierte Feldanwendung synchronisieren;
-- aus unverändert gespeicherten Rohbeobachtungen zentral Besuche ableiten;
-- mehrere unabhängige Organisationen mit strikter Mandantentrennung unterstützen;
-- Baupläne, Protokolle, Backend und Anwendung offen nachvollziehbar und
-  reproduzierbar halten.
+Ein Chip-Read weist die Erkennung eines Chips nach, nicht zwingend eine Futteraufnahme.
+Ungechipte oder nicht erfasste Katzen bleiben auf diesem Weg unsichtbar.
+Das System ist kein GPS-Tracker oder Ersatz für die persönliche Betreuung vor Ort.
 
-Das Projekt ist zugleich ein praktischer Versuch mit KI-Agenten unterstützter
-Open-Source-Entwicklung. Die Umsetzung wird in klar abgegrenzte GitHub-Issues
-aufgeteilt, überprüft, getestet und über eine reproduzierbare CI integriert.
-KI-generierter Code wird dabei nicht ungeprüft als korrekt vorausgesetzt.
+## So funktioniert es
 
-## Systemübersicht
-
-Die Zielarchitektur trennt die **Arbeit vor Ort** von der **Verwaltung**:
-
-```text
-134,2-kHz-RFID
-      ↓
-ESP32-NapfNode an der Futterstelle
-      ↓  BLE, auch ohne Internet
-Feld-PWA
-  Login / Sync / Näpfe / Katzen
-      ↓  HTTP, sobald eine Verbindung verfügbar ist
-Spring-Boot-Backend
-      ↓
-unveränderliche RawObservations
-      ↓
-serverseitig abgeleitete DerivedVisits
-      ↓
-Admin-Weboberfläche
-  Mitglieder / Futterstellen / Katzen / Beobachtungen / Besuche
+```mermaid
+flowchart TD
+    RFID["134,2 kHz FDX-B Tierchip<br/>Reader-Anbindung noch offen"] --> NODE["ESP32-C3 NapfNode<br/>dauerhaftes Beobachtungslog"]
+    NODE -->|"BLE · vor Ort auch offline"| APP["Mobile Feld-PWA<br/>lokale Speicherung / Outbox"]
+    APP -->|"ACK erst nach lokalem Speichern"| NODE
+    APP -->|"HTTPS · später online"| SERVER["Spring Boot / PostgreSQL<br/>unveränderliche Rohbeobachtungen"]
+    SERVER --> VISITS["Zeitrekonstruktion und abgeleitete Besuche"]
+    VISITS --> WEB["Feld-App und Admin-Weboberfläche"]
 ```
 
-Die Feld-PWA bleibt installierbar und offlinefähig. Verwaltungsabläufe werden
-über ein serverseitig gerendertes Spring-MVC-/Thymeleaf-Backoffice abgewickelt,
-damit sich die Feldanwendung auf die Arbeit an Futterstellen konzentriert.
+1. **NapfNode:** Ein registrierter ESP32-C3 erfasst Beobachtungen und speichert
+   sie dauerhaft mit stabilen Ereignisidentitäten. Die Zielhardware nutzt einen
+   134,2-kHz-FDX-B-Reader; momentan sind Entwicklungs-Testeingaben vorgesehen.
+   Ein unregistrierter Node zeichnet keine Katzenbesuche auf.
+2. **Feld-App:** Helferinnen und Helfer synchronisieren Näpfe über Bluetooth Low
+   Energy (BLE). Die installierbare PWA speichert Daten zunächst in IndexedDB
+   und bestätigt dem Node erst danach die Übernahme. Ein BLE-ACK ist noch kein
+   Nachweis, dass der Server die Daten erhalten hat.
+3. **Backend:** Sobald Internet verfügbar ist, lädt die App die Daten aus ihrer
+   lokalen Outbox hoch. Wiederholungen werden idempotent verarbeitet; unveränderliche
+   Rohbeobachtungen bleiben die Grundlage für serverseitig abgeleitete Besuche.
+4. **Auswertung:** Die Feld-App zeigt Futterstellen, Katzen und deren Aktivität.
+   Das Admin-Webinterface verwaltet zusätzlich Mitglieder, Napfzuordnungen,
+   Rohbeobachtungen und Besuchshistorien.
 
-## Aktueller Stand
+Die mobile Feld-PWA zielt auf Android Chrome mit Web Bluetooth. Online stehen
+Home, Sync, Futterstellen und Katzen zur Verfügung; offline ist der berechtigte
+Sync möglich, nicht die gesamte Verwaltung. Eine native Android-App mit nativen
+BLE-APIs als Ersatz der PWA ist geplant ([#177](https://github.com/Grodahn/MiezMerker/issues/177)), aber noch nicht umgesetzt.
 
-| Bereich | Stand |
+### Daten, Zeit und Sicherheit
+
+- **Mandantentrennung:** Jede Organisation besitzt ihre eigenen Katzenprofile,
+  Futterstellen und Beobachtungen. Mehrere Mitgliedschaften sind möglich. Ein
+  globaler SYSADMIN kann Organisationen verwalten, ohne automatisch Einblick in
+  deren Fachdaten zu erhalten.
+- **Gezielte Freigaben:** Organisationsübergreifende Pflegehinweise und freigegebene
+  Besuchszusammenfassungen sind als serverseitige, lesende Online-Projektionen
+  umgesetzt. Eine gleiche Chipnummer oder sichtbare Organisation gewährt keinen
+  automatischen Zugriff auf fremde Daten.
+- **Offline-Autorisierung:** Gerätegebundene signierte Berechtigungen und
+  kryptografische Geräteidentitäten trennen BLE-Autorisierung von der HTTP-Sitzung.
+  Es wird kein gemeinsames Organisationsgeheimnis an Näpfe verteilt.
+- **Zeitrekonstruktion:** Interne monotone ESP32-Zeit und persistente Boot-Epochen
+  bilden die Basis für die spätere Zeitrekonstruktion ohne verpflichtende externe
+  RTC. Zeitunsicherheit wird ausdrücklich dargestellt; weder Uploadzeit noch
+  aktuelle Napfzuordnung dienen als Ersatz für unbekannte Beobachtungszeiten.
+
+Die lokale Entwicklung läuft standardmäßig mit `FIELD_ALPHA_PHONE_CLOCK`.
+Dabei ist die Smartphone-Zeit für die Offline-Autorisierung **nicht
+kryptografisch vertrauenswürdig**; insbesondere lässt sich der Ablauf einer
+Berechtigung durch Rückdatieren umgehen, wenn Credential und passender privater
+AppDevice-Schlüssel vorliegen. Das ist eine bewusst akzeptierte Alpha-Grenze,
+keine Produktionssicherheit. Für gehärtete Releases ist
+`SIGNED_BACKEND_TIME` mit unabhängig hinterlegtem Issuer-Schlüssel und
+attestierter Server-Uhr vorgesehen. Widerruf auf einem vollständig offline
+betriebenen Gerät kann nicht unmittelbar erzwungen werden.
+
+Details: [Zeit- und Sicherheitsarchitektur](docs/adr/0017-boot-epoch-time-reconstruction.md),
+[Alpha-Standard und Signed-Release-Pfad](docs/issue195-default-clock-policy.md),
+[Freigaben](docs/api/shared-care.md).
+
+## Entwicklungsstand
+
+| Bereich | Aktueller Stand |
 | --- | --- |
-| Repository-Architektur | Feld-PWA mit React/TypeScript, Backend mit Java/Spring Boot und PostgreSQL, C++20-Firmware-Kern, ESP32-Anbindung, Simulator und BLE-Protokollverträge |
-| Offline-Erfassung | Lokale PWA-Outbox, offlinefähige App-Oberfläche, signierte zeitlich begrenzte BLE-Berechtigungen und AppDevice-Identitäten |
-| Organisationen und Sicherheit | Benutzer und Mitgliedschaften für mehrere Organisationen, Session-Login, Mandantentrennung, signierte Offline-Autorisierung, Geräteidentitäten und Claiming |
-| Beobachtungsverarbeitung | Idempotente Übernahme unveränderlicher Rohbeobachtungen und reproduzierbare serverseitige Ableitung von Besuchen |
-| Tests | Backend-, App- und Firmware-Kern-Tests, PostgreSQL in der CI, Playwright-Abläufe und deterministischer Firmware-Simulator |
-| Trennung von Verwaltung und Feldanwendung | Feld-PWA und serverseitig gerenderte Admin-Oberfläche getrennt (#30–#38) |
-| Hardware | Firmware-Abstraktionen vorhanden; praktische Tests des RFID-Lesers und der Antenne sowie längere Feldtests stehen noch aus |
-| Bereitstellung | Ein erster Einsatz in einem Tierheim ist nach der Hardwarevalidierung geplant; weitere Tierschutzorganisationen sollen das System ebenfalls nutzen können |
+| Backend / Verwaltung | Java 21, Spring Boot, PostgreSQL, Flyway; Mandanten, Mitglieder, Futterstellen, Katzen/Fotos, Napfregistrierung und Besuchsverarbeitung implementiert |
+| Mobile Feld-App | Installierbare React/TypeScript-PWA, Web Bluetooth, geführte Napfregistrierung, lokaler Sync und separater Backend-Upload implementiert |
+| Firmware | Portabler C++20-Core, flashbarer ESP-IDF-6.1-Port für ESP32-C3 SuperMini, NVS-Persistenz und NimBLE/GATT; Board- und BLE-Teile praktisch erprobt, Dev-Testeingaben vorhanden |
+| Zeit / Sicherheit | Boot-Epochen, Zeitbelege, rekonstruierte Zeitintervalle, Claiming und Offline-Sicherheitsmodelle implementiert; abschließende Abnahme offen |
+| Reale RFID-Hardware | UART-Diagnose und Reader-Integration für 134,2-kHz-FDX-B noch offen ([#202](https://github.com/Grodahn/MiezMerker/issues/202), [#203](https://github.com/Grodahn/MiezMerker/issues/203)); Antennengeometrie und Leserate zu validieren |
+| Feldabnahme | Vollständiger echter RFID-Read → BLE → Upload → Besuch sowie angestrebte 48-h-Powerbank-Laufzeit noch nicht abgenommen |
+| Bereitstellung | CI-geprüfte Feld-Alpha-Artefakte und abgesicherter Linux-Pull-Client vorhanden; Hosting-/Produktionsfreigabe separat |
 
-## Nächste Entwicklungsschritte
+Die automatisierten Host-, Browser- und Buildtests ersetzen keine physische
+Abnahme. Vor Produktivbetrieb sind außerdem die Release-Gates für Demo-Daten und
+Testeingaben ([#113](https://github.com/Grodahn/MiezMerker/issues/113)), lokale Dev-CA
+([#151](https://github.com/Grodahn/MiezMerker/issues/151)) sowie die sichere
+Zeit-/Issuer-Konfiguration zu erfüllen.
 
-Die nächsten Schritte sind bewusst praxisorientiert:
+Als nächste praktische Schritte stehen insbesondere an:
 
-1. die getrennten Abläufe von Feld-PWA und Admin-Backend im praktischen Einsatz
-   überprüfen (#30–#38);
-2. den physischen RFID-Leser für 134,2 kHz und die Antennengeometrie erproben (#3/#4);
-3. die gesamte Verarbeitung vom Chip-Lesevorgang bis zum abgeleiteten Besuch
-   nachweisen (#13);
-4. Stromverbrauch und tatsächliche Laufzeit im Einsatz prüfen (#12);
-5. den noch offenen Einladungs- und Registrierungsablauf vervollständigen (#19);
-6. das System so paketieren, dass andere Tierheime und Organisationen es ohne
-   projektspezifisches Vorwissen installieren und betreiben können.
+- Reader-Protokoll anhand echter UART-Daten ermitteln und Reader anbinden
+  ([#202](https://github.com/Grodahn/MiezMerker/issues/202), [#203](https://github.com/Grodahn/MiezMerker/issues/203)); Antenne und Leserate prüfen
+  ([#3](https://github.com/Grodahn/MiezMerker/issues/3)).
+- Durchgängige physische Abnahme inklusive Neustart, offline Sync, Upload,
+  Zeitrekonstruktion und Katzenansicht ([#13](https://github.com/Grodahn/MiezMerker/issues/13), [#134](https://github.com/Grodahn/MiezMerker/issues/134)),
+  einschließlich 48-h-Laufzeittest ([#12](https://github.com/Grodahn/MiezMerker/issues/12)).
+- Sichere Bereitstellung und getrennte Freigabe von Test- und Produktivbetrieb
+  ([#152](https://github.com/Grodahn/MiezMerker/issues/152)); geplante Android-Migration ([#177](https://github.com/Grodahn/MiezMerker/issues/177)).
 
-Beiträge sind willkommen, insbesondere bei Embedded-Hardware, RFID- und
-Antennentests, Web Bluetooth, Spring/Java, React/PWA, Sicherheitsprüfungen,
-Bereitstellung, Dokumentation und Bedienbarkeit im Feldeinsatz.
+Weitere offene Arbeiten und Erweiterungen stehen in den [GitHub Issues](https://github.com/Grodahn/MiezMerker/issues),
+unter anderem Einladungen per E-Mail und die noch explorative Anbindung von
+Vermisstenregistern.
 
-## Repository
+## Lokal ausprobieren
 
-| Pfad | Verantwortung |
-| --- | --- |
-| `/app` | React/TypeScript/Vite Feld-PWA: Login, Offline-Sync, Nodes und Katzen; Dexie, Web-Bluetooth-/Browser-Ports |
-| `/backend` | Java/Spring Boot, Security, JPA, PostgreSQL, Flyway, HTTP OpenAPI und serverseitiges Admin-Backoffice |
-| `/firmware-core` | Portabler C++20-Core und Hardware-Ports |
-| `/firmware-esp32` | Plattform-Komposition; spätere ESP-IDF-Adapter |
-| `/simulator` | Deterministischer Firmware-Core-Simulator und Szenario-Engine (`simulator/README.md`) |
-| `/protocol` | BLE-Vertragsgrenze; getrennt vom HTTP-Vertrag |
-| `/docs` | Domänenmodell, Trust Boundaries, ADRs, Abnahme |
-| `/hardware` | Platz für Schaltplan, BOM, Verdrahtung und Messungen |
+Für die Webanwendungen reichen Git, JDK 21 (Maven Wrapper enthalten), Node.js
+24 LTS (mindestens 24.15.0), npm, Python 3.10+ (`python` im PATH für die
+Icon-Generierung) und Docker Compose oder ein lokaler PostgreSQL-18.6-Server.
+CMake ≥ 3.22 und ein C++20-Compiler werden für die Host-Firmware/Simulator-Tests
+benötigt; ESP-IDF 6.1 erst für den echten Board-Build.
 
-[Architektur](docs/architecture.md) und [ADRs](docs/adr/) sind die gemeinsame
-Grundlage für folgende Implementierungen. Es gibt keine native Android-App; die
-Feldanwendung bleibt bewusst eine installierbare PWA.
-
-## Voraussetzungen
-
-- Git, JDK **21 oder neuer** (CI: 21), `JAVA_HOME` gesetzt.
-- Node.js **24 LTS, mindestens 24.15.0**, mit npm. `npm ci` nutzt das eingecheckte Lockfile.
-- CMake ≥3.22 und ein C++20-Compiler (GCC/Clang oder MSVC mit C++-Build-Tools).
-- Docker mit Compose für PostgreSQL **18.6**, alternativ ein lokaler PostgreSQL-Server.
-- Netzwerkzugang beim ersten Herunterladen der Abhängigkeiten. Maven 3.9.11 lädt der eingecheckte,
-  mit SHA-256 abgesicherte Wrapper; keine globale Maven-Installation erforderlich.
-- Für Browser-Tests: Playwright Chromium (Installation unten). Physische Hardware
-  und ESP-IDF sind für diese grundlegenden Builds nicht erforderlich.
-
-Shell-Beispiele verwenden POSIX. Unter Windows PowerShell `./mvnw` durch
-`.\mvnw.cmd` ersetzen; npm-/CMake-Kommandos sind gleich. PowerShell-Variablen:
-`$env:DB_URL = 'jdbc:postgresql://localhost:5432/miezmerker'` usw.
-
-## Lokaler Start
-
-Aus dem Repo-Root PostgreSQL starten:
+Aus dem Repository-Root:
 
 ```sh
 docker compose up -d --wait postgres
 ```
 
-Terminal 1:
+Terminal 1 (einmaliger Bootstrap einer leeren lokalen Datenbank; Beispielwerte
+nur für ein isoliertes lokales Setup, nicht für Produktivbetrieb):
 
 ```sh
 cd backend
+BOOTSTRAP_ADMIN_EMAIL=admin@example.org \
+BOOTSTRAP_ADMIN_PASSWORD=local-example-password-1 \
 COOKIE_SECURE=false ./mvnw spring-boot:run
 ```
 
@@ -160,48 +170,60 @@ npm ci
 npm run dev
 ```
 
-PWA: `http://127.0.0.1:5173/sync`. Vite leitet `/api` und `/admin/**` an
-`http://127.0.0.1:8080` weiter. Der Browser nutzt dieselbe Origin; CORS ist nicht
-nötig. Health: `/api/v1/health`, Version: `/api/v1/version`, OpenAPI:
-`/api/v1/openapi` (auch über den PWA-Proxy erreichbar). Health ist ein Liveness-
-Signal; die Datenbank wird beim Start initialisiert, nicht bei jedem Health-Aufruf
-erneut geprüft. Alle anderen Backend-Pfade erfordern eine authentifizierte Session.
+- Feld-PWA: [http://127.0.0.1:5173/](http://127.0.0.1:5173/)
+- Verwaltung: [http://127.0.0.1:5173/admin/](http://127.0.0.1:5173/admin/)
+- Backend: Port 8080, Health `/api/v1/health`, Version `/api/v1/version`,
+  HTTP-Vertrag `/api/v1/openapi`
 
-Bootstrap (Versuchsphase, #16): beim ersten Start mit leerer Datenbank wird aus
-`BOOTSTRAP_ADMIN_EMAIL`/`BOOTSTRAP_ADMIN_PASSWORD` eine erste Organisation mit einem
-ADMIN angelegt (Passwort nur als BCrypt-Hash). Siehe
-[docs/bootstrap.md](docs/bootstrap.md).
+Vite leitet API und Admin-URLs an das Backend weiter; beide Oberflächen nutzen
+dieselbe Origin. Der Bootstrap erzeugt einen Organisationsadmin, keinen
+globalen SYSADMIN. Datenbankzugriff und Port lassen sich über
+`DB_URL`, `DB_USER`, `DB_PASSWORD` und `PORT` konfigurieren; bei geänderten
+Ports auch den Vite-Proxy anpassen. `docker compose down` behält das Datenvolume.
+Unter PowerShell benutzt man `.\mvnw.cmd` und setzt Variablen mit `$env:`.
 
-DB-Konfiguration: `DB_URL`, `DB_USER`, `DB_PASSWORD`; Backend-Port: `PORT`.
-Die Compose-Zugangsdaten gelten nur für die lokale Entwicklung. Bei einem anderen
-Backend-Port auch den Proxy in `app/vite.config.ts` anpassen. Beenden mit Ctrl+C;
-`docker compose down` erhält die lokalen Daten im Volume.
+**Drei weiterführende Einstiege:**
 
-## OpenAPI und generierter Client
+- [Bootstrap](docs/bootstrap.md) und [DEMO ONLY](docs/dev-demo.md):
+  lokales Setup ohne Napf bzw. explizite Demo mit fünf Katzen und einer
+  Futterstelle. Demo-Daten nur in isolierten Entwicklungsdatenbanken verwenden.
+- [Field-Alpha-Onboarding](docs/issue195-default-clock-policy.md) und
+  [ESP32-Board-Anleitung](firmware-esp32/README.md): issuerbasierte
+  Registrierung, Firmware-Build/Flash und Android-HTTPS/Web Bluetooth. Für
+  dauerhaftes Gerätevertrauen den Issuer-Schlüssel persistent außerhalb von
+  Git verwahren und den öffentlichen Schlüssel unabhängig in der Firmware pinnen.
+- [Collector-Feldvalidierung](docs/collector-validation.md): lokalen und
+  backendseitigen Sync getrennt testen. Der Vite-Devserver registriert keinen
+  Service Worker. Für Offline-Tests ein gebautes Bundle via `npm run build`
+  und `npm run preview` verwenden; einmal online laden und die
+  Worker-Aktivierung abwarten.
 
-Backend-DTOs sind die einzige HTTP-Schemaquelle. Export erfolgt gegen einen real
-gestarteten Testserver, nicht aus einer handgeschriebenen Frontend-Spezifikation:
+Die lokalen Default-Builds sind **Feld-Alpha**, keine Produktionsartefakte.
+[Signed UTC / Release-Onboarding](docs/local-onboarding.md) beschreibt den
+bewusst separat konfigurierten gehärteten Pfad.
 
-```sh
-cd backend
-./mvnw verify
-cd ../app
-npm ci
-npm run api:generate
-npm run api:check
-```
+## Repository-Struktur
 
-`backend/target/openapi.json` ist der frische Export. Der Generator sortiert
-Objekt-Schlüssel und schreibt `backend/openapi/v1.json` sowie
-`app/src/api/generated.ts`. Der Runtime-Client in `app/src/api/client.ts` nutzt
-`openapi-fetch` mit diesen generierten Typen und relativen URLs. Die generierten
-Dateien einchecken; Backend-DTOs nicht manuell in TypeScript nachbauen. CI prüft
-beide Dateien auf Drift und wiederholt die Prüfung. Inkompatible Änderungen brauchen
-eine API-Versions-/Migrationsentscheidung. BLE/GATT gehört separat in `/protocol`.
+| Pfad | Inhalt |
+| --- | --- |
+| [app/](app/) | Mobile React/TypeScript/Vite-PWA; Dexie, Web Bluetooth und Web Crypto |
+| [backend/](backend/) | Java/Spring Boot, REST-API, Spring Security, JPA, Flyway und Thymeleaf-Admin |
+| [firmware-core/](firmware-core/) | Portabler C++20-Core für Beobachtung, Persistenz und Hardware-Ports |
+| [firmware-esp32/](firmware-esp32/) | ESP-IDF-Anwendung, NVS-/NimBLE-Adapter, Board-Werkzeuge und Hardware-Nachweise |
+| [simulator/](simulator/) | Deterministischer Simulator, der den echten Firmware-Core nutzt |
+| [protocol/](protocol/) | Versionierter BLE-Vertrag, Nachrichtenformate und Interoperabilitäts-Fixtures |
+| [hardware/](hardware/) | Hardware-Dokumentationsbereich; Schaltplan/BOM noch im Aufbau |
+| [diagnostics/](diagnostics/) | Gemeinsamer stabiler Fehlercode-Katalog |
+| [scripts/](scripts/) | Entwicklungs-, Test-, Provisionierungs- und Deployment-Werkzeuge |
+| [docs/](docs/) | Architektur, Entscheidungen (ADRs), Bedienung und Abnahmen |
 
-## Builds und Tests
+## Entwickeln und testen
 
-Core, Simulator und ESP32-Kompositionsgrenze:
+Gezielte Tests und die verbindliche Reihenfolge von Vertrags-/Risikoprüfung,
+Implementierung, Review, Regression und CI: [Teststrategie](docs/testing.md)
+und [AGENTS.md](AGENTS.md).
+
+Beispiel für einen lokalen Host-Build (kein ESP32 erforderlich):
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -209,231 +231,176 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Bei Ninja/GCC/Clang gilt dasselbe; bei MSVC muss die C++-Toolchain installiert
-sein. Das ESP32-Grundgerüst lässt sich auf dem Entwicklungsrechner bauen, ist aber noch kein flashbares Firmware-Image.
-
-Backend:
+Backend und HTTP-Vertrag (aus dem Repository-Root):
 
 ```sh
 cd backend
 ./mvnw verify
-```
-
-Ohne DB-Variablen verwenden Tests ersatzweise H2 als Testdatenbank. PostgreSQL wird in CI mit
-denselben Integrationstests geprüft. Lokal mit laufendem Compose-PostgreSQL:
-
-```sh
-TEST_DB_URL=jdbc:postgresql://localhost:5432/miezmerker \
-TEST_DB_USER=miezmerker TEST_DB_PASSWORD=miezmerker ./mvnw test
-```
-
-PowerShell: die drei `TEST_DB_*`-Variablen über `$env:` setzen, dann
-`.\mvnw.cmd test` ausführen. Flyway läuft in beiden Testvarianten; JPA validiert.
-
-PWA (nach Backend-Export, während das Backend für den Browser-Test läuft):
-
-```sh
-cd app
+cd ../app
 npm ci
 npm run api:check
 npm test
 npm run build
-npx playwright install chromium
-npm run test:e2e
 ```
 
-Linux benötigt für Chromium ggf. `npx playwright install --with-deps chromium`.
-Playwright startet selbst die Produktionsvorschau auf Port 4173 und den
-Entwicklungsserver auf Port 5173; beide Ports freihalten. Geprüft werden echter Same-Origin-Proxy, Offline-Neuladen der
-Collector-Oberfläche und persistente Outbox sowie Näpfe/Katzen, die Auth-Grenze und servergerenderte Admin-URLs
-bei Desktop- und Mobilbreite. Der Vite-Dev-Modus aktiviert keinen
-Service Worker. Zum manuellen Offline-Test `npm run build` und `npm run preview`
-verwenden, `/sync` einmal online öffnen, Worker-Aktivierung abwarten, dann offline
-neu laden. Verwaltung muss nicht vollständig offline gespiegelt werden.
+Backend-DTOs sind die einzige HTTP-Schemaquelle. Nach einer beabsichtigten
+API-Änderung und Backend-Export per `npm run api:generate` in `app/`
+`backend/openapi/v1.json` und `app/src/api/generated.ts` aktualisieren und
+einchecken. Der BLE-Vertrag bleibt davon unabhängig. Die CI prüft die
+generierten Dateien auf Drift, testet mit PostgreSQL, Playwright und den
+verschiedenen ESP32-/Sicherheitsprofilen; lokal sind H2-Tests ohne PostgreSQL möglich.
+Für Browser-Tests: `npx playwright install chromium` und
+`npm run test:e2e` nach Maßgabe der [Testdokumentation](docs/testing.md).
 
-Die CI in `.github/workflows/ci.yml` führt diese Builds/Tests ohne Hardware aus,
-zusätzlich gegen PostgreSQL und mit dem gepackten Backend-JAR.
+## Bereitstellung und Betrieb
 
-## Umfang des Fundaments und von #16–#18
+MiezMerker ist auf Self-Hosting ausgelegt. Die CI erstellt für die interne
+Feld-Alpha ein gemeinsam geprüftes Backend-JAR und PWA-Bundle. Erst wenn die
+vorgeschriebenen Workflows für denselben Commit erfolgreich sind, werden diese
+Artefakte zur Übernahme durch den nativen Linux-Pull-Client freigegeben.
+Dieser aktualisiert Java und statische Dateien gemeinsam, prüft Checksummen und
+Health und hält bei Änderungen der Flyway-Migrationen zur lokalen Freigabe an.
 
-Vorhanden: Shell-Routen, installierbare/offline-fähige Assets, lokale Dexie-Outbox,
-explizite NodeTransport-/AppDeviceKeys-Ports, unabhängige Sync-Zustandstypen,
-System-Endpunkte, HTTP-Client-Generierung und gemeinsame Core-Komposition.
+HTTPS (gleiche Origin für PWA, API und Admin), dauerhaftes PostgreSQL, persistente
+Katzenfotos, Issuer-Schlüssel und gemeinsame, konsistente Backups gehören zur
+Betreiberkonfiguration. Ein Anwendungsrollback setzt keine Datenbankmigration
+zurück. Die Entwicklungs-Compose-Datei ist keine Produktionskonfiguration.
+Die Pipeline ist keine öffentliche Produktivfreigabe; die tatsächliche
+Host-/Recovery-Abnahme bleibt separat.
 
-Implementiert (#16–#18): Organisationen/User/Memberships mit serverseitiger
-Mandantentrennung, Session-Login mit BCrypt + CSRF, Test-Bootstrap ohne Secrets im
-Repo, AppDevice-Registrierung über Web Crypto, backendsignierte zeitlich begrenzte
-Offline-Credentials (JWS/ES256, ADR-0012) mit Challenge/Response-Proof-of-Possession,
-Node-Identität (UUIDv4 + P-256-Keypair) mit Claim-Modus-Port, atomarem Claiming und
-idempotenten Wiederholungsversuchen, öffentliche Organisationsdaten für fremde Organisationen, sowie
-deterministische Interoperabilitäts-Testvektoren unter `protocol/fixtures/`.
+Details: [Deployment-Artefakte und Pull-Client](docs/deployment-artifacts.md),
+[SYSADMIN-Betrieb](docs/sysadmin.md), [Katzenfotos und Backups](docs/cat-photos.md).
 
-Implementiert (#9/#10/#11): organisationsgebundene Stammdaten, idempotenter
-Upload unveränderter Rohbeobachtungen, historisierte Node-Zuordnungen,
-Backend-Visit-Ableitung und ursprünglich kleine Verwaltungsseiten in derselben PWA.
-Seit #30–#38 bleiben dort Login, `/sync`, `/nodes` und `/cats`; die übrige
-Verwaltung liegt unter `/admin/**` in Spring MVC/Thymeleaf.
-Katzen bleiben bewusst in beiden Oberflächen. Die Node-Ansicht nutzt weiterhin
-den Futterstellenkontext; die Stammdatenpflege erfolgt in der Admin-Oberfläche.
-[Endgültige Aufteilung und Routing](docs/issue38-field-pwa.md).
-Seit #64 nutzt die Feld-PWA Home (`/`), Sync (`/sync`), Futterstellen
-(`/feeding-sites`, vorläufiger Einstieg in die bestehende `/nodes`-Ansicht) und
-Katzen (`/cats`). [Shell, Routen und Grafik-Austausch](docs/ui-ux/app-shell.md).
-Bedienung und API-Ergänzungen: [docs/issue11-management.md](docs/issue11-management.md).
-Die kompakte [Katzenaktivität pro Futterstelle (#54)](docs/issue54-site-cat-activity.md)
-liefert letzte verlässliche Visit-Zeiten und getrennte Empfangsmetadaten für die spätere Feld-PWA.
-Der gemergte Collector (#8) unterstützt Offline-BLE und getrennten Backend-Upload;
-physische Abnahme und Board-Anbindung stehen weiter aus (siehe Collector-Dokumentation).
+## Dokumentation
 
-Offen: #19 (Einladungen per E-Mail), physische BLE-Validierung und Hardware-Adapter.
-Kein gemeinsames Organisations-Secret; sofortige Offline-
-Sperrung gibt es bewusst nicht (ADR-0012).
+| Thema | Einstieg |
+| --- | --- |
+| Architektur und Entscheidungen | [Architektur (Fundament)](docs/architecture.md), [ADRs](docs/adr/) – neuere ADRs und Issue-Verträge ergänzen den historischen Stand |
+| BLE, Zeit und Persistenz | [BLE-Protokoll](protocol/ble/README.md), [Zeit-ADR](docs/adr/0017-boot-epoch-time-reconstruction.md), [Zeitprojektionen](docs/node-temporal-projections.md), [Intervallbesuche](docs/issue133-temporal-visits.md) |
+| Sicherheit und Freigaben | [Sharing-ADR](docs/adr/0016-cross-organization-sharing.md), [Shared-care-API](docs/api/shared-care.md), [Sicherheits-Abnahmeprotokoll](docs/issue99-security-acceptance.md) |
+| Hardware und Firmware | [ESP32-C3](firmware-esp32/README.md), [Core](firmware-core/README.md), [Board-Messungen](firmware-esp32/hardware/issue108.md), [Windows-Firmware-Entwicklung](docs/windows-firmware-development.md) |
+| Fehlersuche | [Fehlercodes](docs/error-codes.md), [Claim-Diagnose](docs/claim-diagnostics.md), [Alpha-/Zeit-Policy](docs/issue195-default-clock-policy.md) |
+| UX / Bedienung | [Feld-App-Shell](docs/ui-ux/app-shell.md), [freigegebene Designrichtung](docs/ui-ux/approved-round-2.md) (Mockup, kein aktueller Screenshot) |
+| Tests / Simulation | [Teststrategie](docs/testing.md), [Simulator](simulator/README.md), [Collector-Validierung](docs/collector-validation.md) |
+
+## Mitmachen
+
+Feedback und Beiträge sind besonders bei RFID-/Antennentechnik, Energiemessung,
+Embedded-Entwicklung, mobiler Bedienbarkeit, Sicherheit und Erprobung durch
+Tierschutzorganisationen willkommen. Bitte vorhandene [Issues](https://github.com/Grodahn/MiezMerker/issues)
+und [Entwicklungsregeln](AGENTS.md) beachten. Das Projekt nutzt auch KI-gestützte
+Entwicklung, wobei Tests, Review und nachvollziehbare Abnahmekriterien maßgeblich sind.
+
+Ziel ist eine frei nutzbare, nachvollziehbare Plattform. Im Repository ist
+derzeit noch keine ausdrückliche Projektlizenz hinterlegt; die öffentliche
+Sichtbarkeit des Quellcodes allein ist keine Nutzungslizenz.
 
 ---
 
 ## English version
 
-For selective test commands, compact logs, and the three-stage development
-testing policy, see [Testing](docs/testing.md).
+**Recognizing stray cats at feeding stations – even where there is no Internet.**
 
-**MiezMerker is an open-source hardware and software platform for animal shelters,
-rescue groups, and organizations caring for stray cats.** It is designed to
-identify microchipped cats at feeding stations using low-cost RFID/ESP32 nodes,
-collect observations offline in the field, and turn them into useful visit
-history for animal-welfare work.
+MiezMerker is a publicly developed hardware and software project for animal
+shelters, rescue groups and volunteers caring for stray cats. Its goal is to
+identify cats using their existing animal microchips, without requiring an
+Internet connection at every feeding station. Organizations are intended to
+operate the system themselves; the first intended field deployment is at an
+animal shelter in Düren, Germany, after hardware and field validation.
 
-The project is intended to be freely reusable and self-hostable by interested
-shelters and organizations rather than tied to a proprietary service. The first
-intended real-world handoff is to an animal shelter in Düren, Germany, once the
-hardware path has been validated; the multi-organization architecture is designed
-so that other shelters can operate the same infrastructure independently.
+> **Status: field alpha / prototype.** Backend, field PWA and flashable ESP32
+> firmware exist. The real 134.2 kHz FDX-B RFID reader is not yet integrated,
+> and the complete physical path from chip read to displayed visit remains
+> unaccepted. This is not a production-ready monitoring product.
 
-MiezMerker is currently under active development and is **not yet a finished
-animal-monitoring product**. Much of the software foundation already exists;
-physical RFID/antenna validation and final field deployment are still pending.
+### What the system is intended to do
 
-## Why this project
+- Recognize observed microchipped cats, track their last sightings at feeding
+  stations and manage local cat profiles and photos.
+- Register feeding-station nodes and preserve historical assignments when
+  equipment is moved.
+- Collect observations offline via a smartphone and upload them when
+  connectivity becomes available.
+- Support independent organizations and explicit, limited data sharing for
+  cooperative animal care.
 
-Stray-cat care often depends on repeated manual observation: which cat visits
-which feeding station, whether a known animal has returned, and whether an
-unknown microchip appears regularly.
+A chip reading is evidence of detection, not necessarily feeding. Cats without
+a readable chip cannot be identified this way. This is not a GPS tracker, owner
+lookup service or substitute for in-person animal care.
 
-MiezMerker aims to provide an inexpensive, open alternative:
+### How it works
 
-- use standard 134.2 kHz animal microchips as the identity source;
-- collect observations at feeding stations with battery-powered ESP32 nodes;
-- keep field collection usable without Internet access;
-- synchronize observations later through a browser-based field app;
-- derive visits centrally while preserving immutable raw observations;
-- support multiple independent organizations with strict tenant separation;
-- keep hardware, protocol, backend, and application code openly inspectable and
-  reproducible.
+The [system diagram above](#so-funktioniert-es) illustrates the path:
+FDX-B reader (pending) → ESP32-C3 node → BLE → durable PWA storage and
+outbox → HTTPS → immutable PostgreSQL observations → server-side derived
+visits → field and admin interfaces.
 
-The project also serves as a practical experiment in agent-assisted open-source
-engineering. Implementation work is decomposed into explicit GitHub issue
-contracts, reviewed, tested, and integrated through reproducible CI rather than
-treating generated code as trusted by default.
+- The portable C++20 firmware core is used by both the ESP-IDF 6.1 board port
+  and a deterministic simulator. Only claimed nodes record observations.
+- Android Chrome and Web Bluetooth are the current mobile target. Local
+  durable storage precedes BLE acknowledgements; server upload is a separate
+  retryable process. Authorized offline sync does not grant offline access
+  to all management functions.
+- The backend stores immutable observations, deduplicates retries, and derives
+  visits centrally. Historical node assignments and boot-epoch time evidence
+  are used instead of guessing unknown observation times.
+- Organizations retain their own profiles and observations. Global system
+  administration is separate from tenant membership. Cross-organization care
+  hints and visit summaries require explicit scoped grants; identical chip IDs
+  alone never grant access to data.
 
-## System overview
+The current default local clock policy is `FIELD_ALPHA_PHONE_CLOCK`.
+Smartphone time is **not cryptographically trusted** for offline authorization
+under this policy. A party with a matching private AppDevice key and credential
+can bypass expiration by backdating phone time. Hardened releases instead require
+`SIGNED_BACKEND_TIME`, an independently pinned issuer and attested server UTC;
+offline revocation cannot be immediate on disconnected nodes.
+See [the policy and release contract](docs/issue195-default-clock-policy.md).
 
-The target architecture separates **field work** from **administration**:
+A future [native Android app with native BLE access (#177)](https://github.com/Grodahn/MiezMerker/issues/177)
+is planned to replace the PWA, not to become a permanently separate collector.
+It is not implemented yet.
 
-```text
-134.2 kHz RFID
-      ↓
-ESP32 feeding-station node
-      ↓  BLE, works without Internet
-Field PWA
-  login / sync / nodes / cats
-      ↓  HTTP when connectivity is available
-Spring Boot backend
-      ↓
-immutable RawObservations
-      ↓
-server-side DerivedVisits
-      ↓
-Admin web UI
-  members / sites / cats / observations / visits
-```
+### Current implementation and next steps
 
-The field PWA remains installable and offline-capable. Administrative workflows
-use a server-rendered Spring MVC/Thymeleaf back office so that the
-field application stays focused on work at feeding stations.
-
-## Current status
-
-| Area | Current state |
+| Area | State |
 | --- | --- |
-| Repository architecture | React/TypeScript field PWA, Java/Spring Boot backend, PostgreSQL, C++20 firmware core, ESP32 composition layer, simulator, BLE protocol contracts |
-| Offline collection | Local PWA outbox, offline-capable app shell, signed time-limited BLE credentials, AppDevice identities |
-| Organizations & security | Multi-organization users/memberships, session login, tenant separation, signed offline authorization, node identity and claiming |
-| Observation pipeline | Idempotent immutable raw-observation ingest and reproducible server-side visit derivation |
-| Testing | Backend/app/firmware-core tests, PostgreSQL CI, Playwright flows, deterministic firmware simulator |
-| Admin/UI split | Field PWA / server-rendered Admin separation complete (#30–#38) |
-| Hardware | Firmware abstractions exist; physical RFID reader/antenna and long-running field validation are still outstanding |
-| Deployment | First real-world shelter handoff is planned after hardware validation; broader reuse by other animal-welfare organizations is a project goal |
+| Backend and administration | Spring Boot, Java 21, PostgreSQL, Flyway; organizations, members, feeding sites, cat profiles/photos, node claims, observations and visits implemented |
+| Field application | Installable React/TypeScript PWA, guided node registration, offline BLE collection and separate backend upload implemented |
+| ESP32-C3 | Flashable ESP-IDF board port, persistent NVS and NimBLE/GATT; selected physical board/BLE checks recorded; development test inputs available |
+| Time and security | Boot epochs, time evidence, interval visit projections, ownership and offline authorization implemented; final acceptance pending |
+| Physical RFID | UART diagnosis and actual 134.2 kHz reader adapter pending ([#202](https://github.com/Grodahn/MiezMerker/issues/202), [#203](https://github.com/Grodahn/MiezMerker/issues/203)) |
+| Field readiness | Real-reader-to-visit acceptance and target 48-hour power-bank runtime not yet established |
+| Deployment | CI-approved internal field-alpha artifacts and guarded Linux pull client implemented; production/host acceptance separate |
 
-## Development priorities
+Next: validate UART frames, reader and antenna; complete real hardware
+end-to-end and time tests ([#13](https://github.com/Grodahn/MiezMerker/issues/13), [#134](https://github.com/Grodahn/MiezMerker/issues/134));
+measure runtime ([#12](https://github.com/Grodahn/MiezMerker/issues/12)); advance secure staging/release
+([#152](https://github.com/Grodahn/MiezMerker/issues/152)) and the planned Android migration.
+Automated tests do not establish physical acceptance, and the demo/mock/dev-CA
+release gates must be satisfied before production use.
 
-The near-term path is deliberately practical:
+### Running locally
 
-1. validate the separated field-PWA / admin-backend workflows in real field use (#30–#38);
-2. validate the physical 134.2 kHz RFID reader and antenna geometry (#3/#4);
-3. prove the end-to-end path from chip read to derived visit (#13);
-4. validate real-world power/runtime behavior (#12);
-5. complete the remaining onboarding/invite flow (#19);
-6. package the system so another shelter or organization can deploy it without
-   project-specific knowledge.
+Prerequisites: Git, JDK 21, Node.js 24 LTS (at least 24.15.0), npm,
+Python 3.10+ (the icon generator invokes `python`), and Docker Compose or a
+local PostgreSQL 18.6 instance. The checked-in Maven Wrapper downloads Maven.
+CMake ≥ 3.22 and a C++20 compiler are required for host firmware builds;
+ESP-IDF 6.1 is needed only for board firmware.
 
-Contributions are welcome, particularly around embedded hardware, RFID/antenna
-testing, Web Bluetooth, Spring/Java, React/PWA, security review, deployment,
-documentation, and field usability.
-
-## Repository
-
-| Path | Responsibility |
-| --- | --- |
-| `/app` | React/TypeScript/Vite field PWA: login, offline sync, nodes and cats; Dexie and Web Bluetooth/browser ports |
-| `/backend` | Java/Spring Boot, security, JPA, PostgreSQL, Flyway, HTTP OpenAPI, and server-side administration back office |
-| `/firmware-core` | Portable C++20 core and hardware ports |
-| `/firmware-esp32` | Platform composition; future ESP-IDF adapters |
-| `/simulator` | Deterministic firmware-core simulator and scenario engine (`simulator/README.md`) |
-| `/protocol` | BLE protocol boundary, separate from the HTTP contract |
-| `/docs` | Domain model, trust boundaries, ADRs, acceptance documentation |
-| `/hardware` | Space for circuit diagrams, bill of materials (BOM), wiring, and measurements |
-
-[Architecture](docs/architecture.md) and [ADRs](docs/adr/) provide the shared
-foundation for subsequent implementations. There is no native Android app;
-the field application is deliberately an installable PWA.
-
-## Prerequisites
-
-- Git, JDK **21 or newer** (CI: 21), with `JAVA_HOME` set.
-- Node.js **24 LTS, at least 24.15.0**, with npm. `npm ci` uses the committed lockfile.
-- CMake ≥3.22 and a C++20 compiler (GCC/Clang or MSVC with C++ build tools).
-- Docker with Compose for PostgreSQL **18.6**, or a local PostgreSQL server.
-- Network access for the initial dependency download. The checked-in Maven
-  Wrapper downloads Maven 3.9.11 and verifies its SHA-256 checksum; a
-  system-wide Maven installation is not required.
-- For browser testing: Playwright Chromium (installation below). Physical
-  hardware and ESP-IDF are not required for these foundational builds.
-
-Shell examples use POSIX syntax. On Windows PowerShell, replace `./mvnw` with
-`.\mvnw.cmd`; npm/CMake commands remain the same. PowerShell variables:
-`$env:DB_URL = 'jdbc:postgresql://localhost:5432/miezmerker'`, etc.
-
-## Running locally
-
-From the repository root, start PostgreSQL:
+From the repository root:
 
 ```sh
 docker compose up -d --wait postgres
 ```
 
-Terminal 1:
+Terminal 1 (first local admin on an empty database; local example credentials
+only):
 
 ```sh
 cd backend
+BOOTSTRAP_ADMIN_EMAIL=admin@example.org \
+BOOTSTRAP_ADMIN_PASSWORD=local-example-password-1 \
 COOKIE_SECURE=false ./mvnw spring-boot:run
 ```
 
@@ -445,50 +412,27 @@ npm ci
 npm run dev
 ```
 
-PWA: `http://127.0.0.1:5173/sync`. Vite proxies `/api` and `/admin/**` to
-`http://127.0.0.1:8080`. The browser uses the same origin, so CORS is not
-needed. Health: `/api/v1/health`; version: `/api/v1/version`; OpenAPI:
-`/api/v1/openapi` (also accessible through the PWA proxy). The health endpoint
-provides a liveness signal; the database is initialized on startup, not
-checked again on every health request. All other backend routes require an
-authenticated session.
+Open [the field PWA](http://127.0.0.1:5173/) or
+[the admin interface](http://127.0.0.1:5173/admin/).
+Vite proxies API and admin requests to the backend on port 8080.
+Health/version/OpenAPI: `/api/v1/health`, `/api/v1/version`,
+`/api/v1/openapi`. Bootstrap creates an organization admin, not a SYSADMIN.
+Database settings: `DB_URL`, `DB_USER`, `DB_PASSWORD`, backend port `PORT`
+(adjust the Vite proxy if changed). Compose down preserves its data volume.
+In PowerShell use `.\mvnw.cmd` and `$env:` assignments.
 
-Bootstrap (experimental phase, #16): on the first launch with an empty
-database, `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` create the
-first organization with an ADMIN user (password stored only as a BCrypt hash).
-See [docs/bootstrap.md](docs/bootstrap.md).
+For a demo with five cats and a feeding site, follow [DEMO ONLY](docs/dev-demo.md).
+For real Android/ESP32 testing follow [field-alpha onboarding](docs/issue195-default-clock-policy.md)
+and [board setup](firmware-esp32/README.md). Keep issuer keys persistent
+outside Git, pin the public key independently on the board, and use HTTPS.
+The Vite dev server does not register a service worker: use a built bundle
+(`npm run build`, `npm run preview`), load online and wait for activation before
+testing offline reload. Default local builds are field-alpha, not hardened releases.
 
-Database configuration: `DB_URL`, `DB_USER`, `DB_PASSWORD`; backend port: `PORT`.
-The Compose credentials are for local development only. If the backend port
-changes, update the proxy in `app/vite.config.ts` as well. Stop with Ctrl+C;
-`docker compose down` preserves local data in its volume.
+### Code, tests and self-hosting
 
-## OpenAPI and generated client
-
-Backend DTOs are the sole source of the HTTP schema. Export happens against a
-running test server, not from a manually written frontend specification:
-
-```sh
-cd backend
-./mvnw verify
-cd ../app
-npm ci
-npm run api:generate
-npm run api:check
-```
-
-`backend/target/openapi.json` is the fresh export. The generator sorts object
-keys and writes `backend/openapi/v1.json` and `app/src/api/generated.ts`.
-The runtime client in `app/src/api/client.ts` uses `openapi-fetch` with the
-generated types and relative URLs. Commit the generated files; do not
-reimplement backend DTOs manually in TypeScript. CI checks both generated
-files for drift and repeats the verification. Breaking changes require
-a decision about API versioning and migration. BLE/GATT is specified
-separately in `/protocol`.
-
-## Builds and tests
-
-Core, simulator, and ESP32 composition boundary:
+See the [repository structure](#repository-struktur) for the components.
+For host builds (no ESP32 required):
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -496,94 +440,55 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The same applies with Ninja/GCC/Clang; for MSVC, the C++ toolchain must be
-installed. The ESP32 scaffold can be built on the host but is not yet
-a firmware image ready to flash.
-
-Backend:
+From the repository root:
 
 ```sh
 cd backend
 ./mvnw verify
-```
-
-Without database variables, tests use H2 as a fallback test database.
-CI also runs the same integration tests against PostgreSQL. To test
-locally with a running Compose PostgreSQL instance:
-
-```sh
-TEST_DB_URL=jdbc:postgresql://localhost:5432/miezmerker \
-TEST_DB_USER=miezmerker TEST_DB_PASSWORD=miezmerker ./mvnw test
-```
-
-PowerShell: set the three `TEST_DB_*` variables through `$env:`, then
-run `.\mvnw.cmd test`. Flyway runs in both test configurations; JPA validates
-the model.
-
-PWA (after the backend export, while the backend is running for browser tests):
-
-```sh
-cd app
+cd ../app
 npm ci
 npm run api:check
 npm test
 npm run build
-npx playwright install chromium
-npm run test:e2e
 ```
 
-Linux may require `npx playwright install --with-deps chromium`.
-Playwright starts the production preview on port 4173 and the development
-server on port 5173; keep both ports available. Tests cover the real
-same-origin proxy, offline reloading of the collector shell and persistent
-outbox, nodes/cats, authentication boundaries, and server-rendered admin
-URLs at desktop and mobile widths. Vite development mode does not enable
-a service worker. For a manual offline test, use `npm run build` and
-`npm run preview`, open `/sync` once while online, wait for the service
-worker to activate, then reload offline. Administration does not need
-to be completely mirrored for offline use.
+Backend DTOs own the HTTP OpenAPI contract. After deliberate changes, regenerate
+the checked-in schema and types using `npm run api:generate` in `app/` with
+a fresh backend export. The BLE contract is separate. CI includes PostgreSQL,
+browser tests, generated API drift checks, and ESP32 profile/security builds.
+See [testing](docs/testing.md) for targeted tests, browser setup and review gates.
 
-CI in `.github/workflows/ci.yml` runs these builds/tests without hardware,
-also against PostgreSQL and using the packaged backend JAR.
+Internal field-alpha deployment uses the tested JAR and PWA artifacts, gated
+on mandatory successful CI for the exact commit. The Linux pull client verifies
+both artifacts and performs guarded activation and recovery; changed Flyway
+migrations require explicit local approval and backup. Host configuration,
+HTTPS, persistent PostgreSQL, photos and issuer keys are operator-managed.
+Application rollback does not revert database migrations. Production deployment
+requires a separately approved release and signed-time configuration.
 
-## Scope of the foundation and #16–#18
+### Documentation
 
-Available foundation: shell routes, installable/offline-ready assets, local
-Dexie outbox, explicit NodeTransport/AppDeviceKeys ports, independent sync
-state types, system endpoints, HTTP client generation, and shared core
-composition.
+- [Architecture foundation](docs/architecture.md) and [ADRs](docs/adr/) – later
+  decisions and issue documents supersede older implementation snapshots.
+- [Local bootstrap](docs/bootstrap.md), [demo setup](docs/dev-demo.md),
+  [field-alpha default](docs/issue195-default-clock-policy.md), and
+  [signed UTC onboarding](docs/local-onboarding.md).
+- [ESP32 firmware](firmware-esp32/README.md), [board evidence](firmware-esp32/hardware/issue108.md),
+  [firmware core](firmware-core/README.md), [simulator](simulator/README.md),
+  [BLE protocol](protocol/ble/README.md).
+- [Time reconstruction](docs/adr/0017-boot-epoch-time-reconstruction.md),
+  [interval visits](docs/issue133-temporal-visits.md),
+  [shared-care API](docs/api/shared-care.md) and [security acceptance record](docs/issue99-security-acceptance.md).
+- [Testing](docs/testing.md), [collector validation](docs/collector-validation.md),
+  [error codes](docs/error-codes.md), [claim diagnostics](docs/claim-diagnostics.md).
+- [Deployment artifacts](docs/deployment-artifacts.md), [SYSADMIN operations](docs/sysadmin.md),
+  [cat photos and backup](docs/cat-photos.md).
 
-Implemented (#16–#18): organizations/users/memberships with server-side
-tenant separation; session login with BCrypt and CSRF; test bootstrap without
-secrets in the repository; AppDevice registration via Web Crypto; backend-signed
-time-limited offline credentials (JWS/ES256, ADR-0012) with challenge/response
-proof of possession; node identity (UUIDv4 + P-256 key pair), physical claim
-mode port, atomic claiming and idempotent retries; public owner metadata for
-other organizations; and deterministic interoperability vectors in
-`protocol/fixtures/`.
+Contributions and feedback from animal-welfare groups, embedded/RFID developers,
+security reviewers and mobile/backend developers are welcome via [GitHub Issues](https://github.com/Grodahn/MiezMerker/issues).
+The project uses agent-assisted development with explicit contracts, review and
+test evidence; see [AGENTS.md](AGENTS.md).
 
-Implemented (#9/#10/#11): organization-scoped master data, idempotent
-upload of immutable raw observations, historical node deployments, backend
-visit derivation, and initially small management views within the same PWA.
-Since #30–#38, login, `/sync`, `/nodes`, and `/cats` remain in the field PWA;
-other administration is under `/admin/**` using Spring MVC/Thymeleaf.
-Cats deliberately remain visible in both interfaces. Nodes retain feeding
-site context; feeding-site master data is managed in the admin UI.
-[Final UI separation and routing](docs/issue38-field-pwa.md).
-
-Since #64, the field PWA provides Home (`/`), Sync (`/sync`), Feeding Sites
-(`/feeding-sites`, currently leading to the existing `/nodes` view),
-and Cats (`/cats`). [App shell, routes, and interchangeable assets](docs/ui-ux/app-shell.md).
-Usage details and API extensions: [docs/issue11-management.md](docs/issue11-management.md).
-The compact [cat activity per feeding site (#54)](docs/issue54-site-cat-activity.md)
-provides the most recent reliable visit times and separately tracked reception
-metadata for the upcoming field-PWA display.
-The merged collector (#8) supports offline BLE collection and separate
-backend upload; physical acceptance tests and board integration are still
-pending (see collector documentation).
-
-Outstanding: #19 (email invitations), physical BLE validation, and hardware
-adapters. No shared organization secret is distributed; immediate offline
-revocation is deliberately unsupported (ADR-0012).
-
-Local checkout / field testing: [default alpha onboarding and signed release opt-in](docs/issue195-default-clock-policy.md).
+The goal is a freely reusable and self-hostable platform. No explicit project
+license is currently committed; public source visibility alone is not a license
+to reuse it.
