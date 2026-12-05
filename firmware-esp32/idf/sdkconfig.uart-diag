@@ -1,0 +1,11 @@
+# #202 raw UART reader diagnostics. Layer ONLY on top of sdkconfig.dev in a
+# separate build directory and SDKCONFIG (release builds reject this profile):
+# idf.py -B build-uart-diag -D SDKCONFIG=sdkconfig.local-uart-diag -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.dev;sdkconfig.uart-diag" -D MM_DEVELOPMENT_BUILD=ON build
+# Baud/format are test hypotheses, not confirmed reader properties.
+CONFIG_MM_DEV_UART_DIAG=y
+CONFIG_MM_DEV_UART_DIAG_RX_PIN=4
+CONFIG_MM_DEV_UART_DIAG_BAUD=9600
+CONFIG_MM_DEV_UART_DIAG_PARITY_NONE=y
+CONFIG_MM_DEV_UART_DIAG_STOP_BITS_1=y
+CONFIG_MM_DEV_UART_DIAG_FRAME_GAP_MS=20
+CONFIG_MM_DEV_UART_DIAG_MAX_FRAMES_PER_SEC=5

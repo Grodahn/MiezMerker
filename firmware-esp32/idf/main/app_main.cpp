@@ -26,6 +26,9 @@ public:
 };
 }
 #endif
+#if CONFIG_MM_DEV_UART_DIAG
+#include "dev_uart_sniffer.hpp"
+#endif
 #include <charconv>
 #include <cstdio>
 
@@ -146,6 +149,9 @@ extern "C" void app_main() {
     auto mutex = xSemaphoreCreateRecursiveMutex(); require(mutex != nullptr, "state mutex");
     NimblePeripheral peripheral(router, endpoint, clock, mutex);
     peripheral.start();
+#if CONFIG_MM_DEV_UART_DIAG
+    start_dev_uart_sniffer(); // Own task; never touches Core, BLE or the state mutex.
+#endif
     gpio_config_t button{};
     button.pin_bit_mask = 1ULL << GPIO_NUM_9; button.mode = GPIO_MODE_INPUT; button.pull_up_en = GPIO_PULLUP_ENABLE;
     ESP_ERROR_CHECK(gpio_config(&button));
