@@ -270,6 +270,8 @@ Host-/Recovery-Abnahme bleibt separat.
 
 Details: [Deployment-Artefakte und Pull-Client](docs/deployment-artifacts.md),
 [SYSADMIN-Betrieb](docs/sysadmin.md), [Katzenfotos und Backups](docs/cat-photos.md).
+Den Betrieb auf dem gemeinsam genutzten Heimserver beschreibt die
+[DevTerm-Dienstseite für MiezMerker](https://github.com/Grodahn/DevTerm/blob/main/docs/services/miezmerker.md).
 
 ## Dokumentation
 
@@ -465,6 +467,8 @@ migrations require explicit local approval and backup. Host configuration,
 HTTPS, persistent PostgreSQL, photos and issuer keys are operator-managed.
 Application rollback does not revert database migrations. Production deployment
 requires a separately approved release and signed-time configuration.
+See [MiezMerker on DevTerm](https://github.com/Grodahn/DevTerm/blob/main/docs/services/miezmerker.md)
+for operations on the shared home server.
 
 ### Documentation
 

@@ -35,11 +35,14 @@ who need automated credential renewal.
 ## Pull client contract
 
 `scripts/deployment/pull.py` runs unprivileged with project/environment JSON
-configuration and a systemd `LoadCredential` token. Native timer/user/polkit,
-Caddy, backup integration, hostnames, networks and mounts are private operator
-configuration and intentionally absent here. It downloads no source and invokes
-no Maven, npm, TypeScript, containers or Nix builds. Ordinary app updates only
-stop/start the configured application service.
+configuration and a systemd `LoadCredential` token. It downloads no source and
+invokes no Maven, npm, TypeScript, containers or Nix builds. Ordinary app updates
+only stop/start the configured application service.
+
+The [DevTerm deployment runbook](https://github.com/Grodahn/DevTerm/blob/main/docs/deployment.md#miezmerker-test-betreiben)
+covers the installed client, systemd and Polkit configuration and operator
+procedures. See [DevTerm backup integration](https://github.com/Grodahn/DevTerm/blob/main/docs/backup-restore.md#miezmerker-datenkonsistenz)
+for the shared deployment lock and consistent backup on that host.
 
 Each environment has a separate root containing releases/<full-SHA>, current,
 state.json, an interruption journal and verified staging metadata. A shared
@@ -101,22 +104,24 @@ Backups are for separate recovery, never automatically restored over a live DB.
 
 ## Same-origin serving and acceptance
 
-Caddy must proxy /api, /api/**, /admin, /admin/**, /error and the backend's root
-admin JS/CSS resources without stripping prefixes. Only current/public is a
+The reverse proxy must forward /api, /api/**, /admin, /admin/**, /error and the
+backend's root admin JS/CSS resources without stripping prefixes. Only current/public is a
 static root. Explicit PWA routes get the SPA shell; missing assets and unknown
 paths return 404. Hashed assets can be immutable; shell, sw.js, build.json and
 stable assets must revalidate. Keep Secure/HttpOnly/SameSite session cookies,
 CSRF and trusted reverse-proxy handling. The PWA retains prompt service-worker
 registration, with no skipWaiting, clientsClaim or forced page reload added.
-Do not install a local CA on clients as part of this pipeline. LAN/VPN access,
-DNS and publicly trusted DNS-01 certificates are separate private host controls;
-publication of artifacts never grants ingress or activates production.
+Do not install a local CA on clients as part of this pipeline. Publishing
+artifacts never grants ingress or activates production. See
+[DevTerm Caddy routing](https://github.com/Grodahn/DevTerm/blob/main/docs/services/caddy.md#miezmerker-routing)
+for the LAN and test origins, TLS and host access rules.
 
 Focused executable coverage: `python -m unittest discover -s scripts/tests -p
 test_deployment.py -v` (all host cases execute on Linux in CI). It covers identity,
 variant, archive traversal/link rejection, every CI gate, PR/fork rejection,
 attempt changes, checksum failure, initial/update/no-change, download interruption,
 outage, health rollback, durable recovery, quarantine and migration holds.
-Actual main publication and real JAR startup require the PR to be merged by the
-operator first. Reboot, authenticated Caddy/admin sessions, BLE continuity and
+The [DevTerm live comparison](https://github.com/Grodahn/DevTerm/issues/8#issuecomment-7647986157) records the active
+release and the health and build responses observed on the host.
+Reboot, authenticated Caddy/admin sessions, BLE continuity and
 populated-database/photo recovery must be reported UNVERIFIED until performed.
