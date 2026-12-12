@@ -19,6 +19,7 @@ evidence. The firmware selects its decoder from that ID only.
 | Type ID | Short description | Decoder profile | UART | Status |
 | --- | --- | --- | --- | --- |
 | [`MM-RFID-0001`](MM-RFID-0001/README.md) | 134.2-kHz FDX-B reader, `+5–9V/GND/TXD/RXD/ANT1/ANT2`, unsolicited 30-byte STX/ETX frames | `fdxb-ascii-hex-30` | 9600 8N1, 5-V TTL, TX only | Protocol and one real chip **confirmed**; photos, 2nd chip, long hold, current **open** |
+| [`MM-RFID-0002`](MM-RFID-0002/README.md) | Taidacent 134.2-kHz FDX-B candidate (Alibaba 60509169480) | Not assigned | Supplier claims TTL/UART; unmeasured | **UNVERIFIED**; bench and coil characterization pending #211 |
 
 ## Module type vs. board configuration
 
