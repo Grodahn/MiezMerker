@@ -32,17 +32,68 @@ host service journal. Artifact limits/billing remain the repository owner's
 responsibility. A GitHub App installation token is an alternative for operators
 who need automated credential renewal.
 
+## Independent installation
+
+Use the [public prerequisites and local setup](../README.md#running-locally).
+You can build from source without Actions credentials or private documentation.
+
+1. Check out one reviewed commit. Run `./mvnw verify` in `backend/` and
+   `npm ci` followed by `npm run build` in `app/`. Set `GITHUB_SHA` to the
+   full commit for the PWA build receipt. Pair the executable JAR from
+   `backend/target/` with `app/dist/` from that checkout. These defaults use
+   field-alpha phone time. For a release, follow the [signed-time gates](issue195-default-clock-policy.md#deliberate-signed-utc--release-path)
+   across firmware, backend (Spring profile `release`) and PWA
+   (`npm run build:release`). The pull pipeline below accepts only field-alpha.
+2. Provision a persistent PostgreSQL database (18.6 in Compose) with a
+   dedicated non-superuser owner. Set `DB_URL` (JDBC), `DB_USER` and
+   `DB_PASSWORD` through protected runtime configuration. Allow schema creation
+   and DDL in `public` for Flyway. Keep the configured search path. Spring
+   applies migrations at startup before Hibernate validates the schema.
+   Review migrations and back up existing data before starting a new JAR.
+3. Set `MEDIA_STORAGE_DIR` to a persistent private directory writable by the
+   backend. Configure persistent [issuer keys and firmware pin](local-onboarding.md)
+   with `ISSUER_PRIVATE_PKCS8_B64` and `ISSUER_PUBLIC_SPKI_B64`. Keep secrets
+   out of PWA builds. Follow [first account bootstrap](bootstrap.md) and
+   remove bootstrap credentials after setup.
+4. Run `java -jar backend.jar` as an unprivileged user with the executable
+   renamed to `backend.jar`. Restrict the backend port (`PORT`, default 8080)
+   to your proxy. Serve the PWA output as the static root using the
+   [HTTPS rules below](#same-origin-serving-and-acceptance). Verify
+   `/api/v1/health`, `/build.json` and authenticated access before use.
+   Back up [photos and database together](cat-photos.md), protect issuer
+   backups separately and test recovery in isolation.
+
 ## Pull client contract
+
+[MiezMerker scripts/deployment](../scripts/deployment/) is authoritative.
+For host integration, select a reviewed full MiezMerker commit SHA. Export
+`pull.py`, `artifacts.py` and `github.py` together from that Git tree. In a
+separate integration PR, record the source SHA and compare all three Git
+blob IDs with `git ls-tree <sha>:scripts/deployment` (avoid checkout line
+ending conversion). Run the deployment tests below on Linux and verify the
+effective service selects those same bytes in an isolated environment.
+Review migration and rollback compatibility before separate operator approval.
+Never track a moving branch or replace the running client automatically.
 
 `scripts/deployment/pull.py` runs unprivileged with project/environment JSON
 configuration and a systemd `LoadCredential` token. It downloads no source and
 invokes no Maven, npm, TypeScript, containers or Nix builds. Ordinary app updates
 only stop/start the configured application service.
 
-The [DevTerm deployment runbook](https://github.com/Grodahn/DevTerm/blob/main/docs/deployment.md#miezmerker-test-betreiben)
-covers the installed client, systemd and Polkit configuration and operator
-procedures. See [DevTerm backup integration](https://github.com/Grodahn/DevTerm/blob/main/docs/backup-restore.md#miezmerker-datenkonsistenz)
-for the shared deployment lock and consistent backup on that host.
+For optional Linux polling run `python3 scripts/deployment/pull.py settings.json --poll`
+with `LoadCredential=github-token:<protected-token-path>`. Supply a protected
+JSON object with these keys (see [client](../scripts/deployment/pull.py)).
+
+- `repository` (owner/repo), `root` (dedicated writable deployment directory),
+  `systemctl` (absolute executable path) and `service` (application unit).
+  Limit service control to that unit. Run its JAR from `current/backend.jar`.
+- `health_url` and `receipt_url` (absolute HTTPS URLs for the two probes above),
+  optionally `ca_file` for a trusted CA bundle.
+- `operation_lock` (pre-created file openable for read/write by all lock users),
+  `migration_approvals` (root-controlled directory) and `backup_guard`
+  (trusted executable that fails on missing, wrong or stale backup media).
+  Use absolute paths outside releases. Keep settings, guard and approvals
+  outside deploy-user control.
 
 Each environment has a separate root containing releases/<full-SHA>, current,
 state.json, an interruption journal and verified staging metadata. A shared
@@ -70,6 +121,14 @@ fingerprint, explicit rollback compatibility, a successful backup within 24 hour
 an expiry, and a live backup/USB guard. Modified or removed applied migrations are
 always rejected. Incompatible/destructive migrations require a separate operator
 procedure; **do not grant a compatibility approval to bypass that procedure**.
+
+Under the operation lock, have a trusted operator write
+`<migration_approvals>/<full-sha>.json` in a root-owned directory. Use a
+root-owned regular file without group or other write access. Include `sha`,
+`from_schema` (database high-water fingerprint, JSON null on first install),
+`to_schema` (candidate manifest fingerprint), `rollback_compatible` (true only
+after review), `backup_completed_at` and `expires_at` (Unix seconds).
+Release the lock before polling again.
 
 Java migration classes and their helpers under `BOOT-INF/classes/db/migration/`
 participate in the schema fingerprint, including V22. Updating a legacy SQL-only
@@ -112,15 +171,24 @@ stable assets must revalidate. Keep Secure/HttpOnly/SameSite session cookies,
 CSRF and trusted reverse-proxy handling. The PWA retains prompt service-worker
 registration, with no skipWaiting, clientsClaim or forced page reload added.
 Do not install a local CA on clients as part of this pipeline. Publishing
-artifacts never grants ingress or activates production. See
-[DevTerm Caddy routing](https://github.com/Grodahn/DevTerm/blob/main/docs/services/caddy.md#miezmerker-routing)
-for the LAN and test origins, TLS and host access rules.
+artifacts never grants ingress or activates production.
 
 Focused executable coverage: `python -m unittest discover -s scripts/tests -p
 test_deployment.py -v` (all host cases execute on Linux in CI). It covers identity,
 variant, archive traversal/link rejection, every CI gate, PR/fork rejection,
 attempt changes, checksum failure, initial/update/no-change, download interruption,
 outage, health rollback, durable recovery, quarantine and migration holds.
+
+## Internal field-alpha test instance
+
+Only authorized operators can access the following private DevTerm operations
+documents for our own field-alpha test instance. Independent installations
+do not need them.
+
+- [Deployment runbook](https://github.com/Grodahn/DevTerm/blob/main/docs/deployment.md#miezmerker-test-betreiben)
+- [Backup integration](https://github.com/Grodahn/DevTerm/blob/main/docs/backup-restore.md#miezmerker-datenkonsistenz)
+- [Caddy routing](https://github.com/Grodahn/DevTerm/blob/main/docs/services/caddy.md#miezmerker-routing)
+
 The [DevTerm live comparison](https://github.com/Grodahn/DevTerm/issues/8#issuecomment-7647986157) records the active
 release and the health and build responses observed on the host.
 Reboot, authenticated Caddy/admin sessions, BLE continuity and
