@@ -25,6 +25,9 @@ $env:IDF_CCACHE_ENABLE = '1'
 $env:CCACHE_DIR = Join-Path $env:LOCALAPPDATA 'MiezMerker/ccache/esp-idf-6.1'
 $env:CCACHE_MAXSIZE = '1G'
 $env:CCACHE_COMPILERCHECK = 'content'
+# Main checkout that contains .worktrees/ and .claude/worktrees/:
+$env:CCACHE_BASEDIR = 'C:\dev\MiezMerker'
+$env:CCACHE_NOHASHDIR = '1'
 ccache -s
 ```
 
@@ -36,10 +39,27 @@ remain part of ccache's key. `content` also hashes IDF's regenerated
 `picolibc.specs` by content; do not weaken keys with `sloppiness` or ignored flags.
 The 1 GiB bound can evict entries; it is not a promised hit rate.
 
-Alternatively use `-Ccache` on each wrapper invocation. It sets the four cache
+**Worktrees and build directories.** Every IDF compile command contains absolute
+paths of the checkout and build directory (`-specs=…/build-dev/specs/picolibc.specs`,
+`-I…/build-dev/config`, `-fmacro-prefix-map=<project>=.`), and with `-ggdb` ccache
+also hashes the working directory. Without the last two variables a new worktree
+or build directory therefore never hits, even with identical sources; inside one
+build directory Ninja already skips unchanged objects. `CCACHE_BASEDIR` rewrites
+paths below the main checkout relatively and `CCACHE_NOHASHDIR` drops the
+working-directory hash, so the same inputs hit across worktrees and build
+directories. This is the single deliberate key relaxation: a cached object's DWARF
+`comp_dir` may name the worktree that first compiled it (debug paths only; source
+content, flags, sdkconfig and compiler stay in the key). Worktrees outside the
+main checkout need `-CcacheBaseDir`/`CCACHE_BASEDIR` covering them. Use **one**
+`CCACHE_DIR` for all builds; separate directories each start cold.
+
+Alternatively use `-Ccache` on each wrapper invocation. It sets the cache
 variables above for the child IDF process and restores the caller's environment
 afterward. `-CcacheDir <path>` overrides the directory; relative filesystem paths
 resolve against PowerShell's current location, including after `Set-Location`.
+The base directory defaults to an inherited `CCACHE_BASEDIR`, otherwise the main
+checkout derived from the wrapper's own worktree `.git` file (no Git call), and
+can be overridden with `-CcacheBaseDir <path>`.
 Non-filesystem providers such as `Env:` are rejected. Explicit opt-in
 without ccache fails before IDF; omit the switch for ordinary existing behavior
 (including an inherited `IDF_CCACHE_ENABLE`). No cache is reset or deleted.
@@ -152,7 +172,7 @@ or repeat full images solely to produce a speed claim. Record unmeasured cases
 explicitly. See [local measurements](benchmarks/issue-145.md).
 
 Troubleshooting: check `Get-Command ccache`, the wrapper's selected EIM paths,
-`ccache --show-config`, the real `CCACHE_DIR`, and
+`ccache --show-config` (`cache_dir`, `base_dir`, `hash_dir`), the real `CCACHE_DIR`, and
 `build-dev/CMakeCache.txt` (`CCACHE_ENABLE`/`CCACHE_FOUND`). IDF should print
 `ccache will be used for faster recompilation`. If switching cache enablement,
 IDF reconfigures incrementally; no `fullclean` is necessary. A previously cached
