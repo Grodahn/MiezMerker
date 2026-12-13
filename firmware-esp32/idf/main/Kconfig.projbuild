@@ -1,4 +1,30 @@
 menu "MiezMerker board"
+config MM_RFID_UART_READER
+    bool "Enable the production UART RFID reader (#203)"
+    default n
+    help
+        Receive-only UART1 reader behind the RfidReader port; valid reads go
+        only through Core::poll_reader. Select the hardware module type with
+        MM_RFID_MODULE_ID and the board wiring with MM_RFID_UART_RX_PIN.
+        Cannot be combined with the #202 raw UART diagnostics (both use UART1).
+config MM_RFID_MODULE_ID
+    string "RFID module type ID (hardware/rfid-modules)"
+    depends on MM_RFID_UART_READER
+    default ""
+    help
+        Registered module type, e.g. MM-RFID-0001. Selects the decoder and UART
+        profile. Empty or unknown IDs fail the build; there is no autodetection
+        and no fallback decoder. A software profile cannot fix wrong voltage
+        levels or wiring: verify the module card's reference circuit first.
+config MM_RFID_UART_RX_PIN
+    int "RFID reader UART1 RX GPIO (board wiring, not a module property)"
+    depends on MM_RFID_UART_READER
+    range 0 10
+    default 4
+    help
+        ESP32-C3 SuperMini GPIO4 behind the 6.6k/9.8k divider. GPIO2/8/9
+        (strapping/BOOT) and the #112 development button pin are rejected at
+        configure and compile time; USB 18/19 and flash pins are out of range.
 config MM_DEV_SYNTHETIC_INPUT
     bool "Enable bounded synthetic RFID commands on the USB console"
     default n

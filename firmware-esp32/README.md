@@ -22,7 +22,8 @@ sequence, claiming, authorization or ACK state machine is duplicated.
 
 See [hardware evidence](hardware/issue108.md) for measured results and the
 remaining prerequisites. An advertisement or green build alone does not prove
-authenticated synchronization. No RFID reader, external RTC or Wi-Fi is initialized.
+authenticated synchronization. No external RTC or Wi-Fi is initialized; the
+production UART RFID reader is described below (#203).
 
 ## Windows build and port selection
 
@@ -370,6 +371,45 @@ all RNG byte outcomes/rejection, core deduplication, exact BLE record chip bytes
 unclaimed capture with absent UTC, sequence and persistent-adapter reconstruction.
 Existing adapter/auth/ACK/recovery regressions protect downstream behavior.
 Hardware-free GPIO samples do not count as physical button acceptance.
+
+## Production UART RFID reader (#203)
+
+Real FDX-B reader behind the existing `RfidReader` port. The **module type** is
+selected explicitly from the [RFID module registry](../hardware/rfid-modules/README.md);
+the **RX GPIO** is separate board configuration. `sdkconfig.defaults` enables it
+for production, dev, field-alpha and signed-dev (not for `uart-diag`, which owns UART1):
+
+```text
+CONFIG_MM_RFID_UART_READER=y
+CONFIG_MM_RFID_MODULE_ID="MM-RFID-0001"   # decoder fdxb-ascii-hex-30, 9600 8N1
+CONFIG_MM_RFID_UART_RX_PIN=4              # SuperMini GPIO4 behind the 6.6k/9.8k divider
+```
+
+An empty module ID fails configure, an unknown ID fails the build, and RX pins
+that are strapping/BOOT (2/8/9), outside GPIO0–10, equal to the #112 button pin
+or combined with the #202 diagnostics are rejected at configure and compile time.
+Boot logs only the configuration, e.g.
+`rfid module=MM-RFID-0001 decoder=fdxb-ascii-hex-30 uart=UART1 rx=GPIO4 9600 8N1 receive-only state=ready`.
+
+- UART1 receive-only (no TX pin), 1024-byte driver ring buffer, input flushed at
+  start. The main loop polls it **non-blocking** (≤ 256 bytes per iteration) and
+  hands at most one canonical 15-digit ID per poll to `Core::poll_reader`; no
+  extra task, no queue of chip IDs. Debounce, claim gate, sequences, NVS,
+  `clock=UNKNOWN`, BLE/ACK and backend paths are unchanged.
+- The decoder (`src/rfid_uart_reader.cpp`) accepts only complete 30-byte STX/ETX
+  frames with a valid XOR checksum and complement, uppercase hex digits, `0`/`1`
+  flags and FDX-B/15-digit ranges; everything else is dropped and the framer
+  resynchronizes on the next STX. UART overflow/framing/parity/break events
+  flush the input and discard partial frames.
+- Logs contain capture results and counters (`rfid frames=… rejected=…
+  line_errors=… overflows=…`, only when changed) but **never chip numbers or
+  raw frames**. Raw dumps exist only in the #202 development diagnostics.
+- The module sends one frame per presentation, so visit duration is not
+  observable; no events are synthesized (see the module card).
+
+```powershell
+python scripts/test.py firmware --config Release --test '^esp32-rfid-uart-reader$'
+```
 
 ## Development raw UART reader diagnostics (#202)
 

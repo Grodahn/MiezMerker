@@ -29,6 +29,37 @@ public:
 #if CONFIG_MM_DEV_UART_DIAG
 #include "dev_uart_sniffer.hpp"
 #endif
+#if CONFIG_MM_RFID_UART_READER
+#include "rfid_uart1.hpp"
+namespace {
+namespace rfid = miezmerker::esp32::rfid;
+// Explicit module type -> decoder/UART profile; unknown IDs fail closed at compile time.
+static_assert(rfid::is_registered_module(CONFIG_MM_RFID_MODULE_ID),
+    "CONFIG_MM_RFID_MODULE_ID is not a registered module type (hardware/rfid-modules)");
+constexpr const rfid::ModuleProfile& rfid_module = *rfid::find_module(CONFIG_MM_RFID_MODULE_ID);
+static_assert(rfid_module.decoder == rfid::DecoderProfile::fdxb_ascii_hex_30,
+    "Module decoder profile is not supported by this firmware");
+#if CONFIG_MM_DEV_GPIO_RFID
+constexpr int rfid_dev_button_pin = CONFIG_MM_DEV_GPIO_RFID_PIN;
+#else
+constexpr int rfid_dev_button_pin = -1;
+#endif
+#if CONFIG_MM_DEV_UART_DIAG
+constexpr bool rfid_uart_diag = true;
+#else
+constexpr bool rfid_uart_diag = false;
+#endif
+static_assert(rfid::check_rx_pin(CONFIG_MM_RFID_UART_RX_PIN, rfid_dev_button_pin, rfid_uart_diag) == rfid::PinCheck::ok,
+    "RFID UART RX pin conflicts with reserved board pins, the GPIO RFID button or UART diagnostics");
+constexpr char parity_letter(rfid::Parity parity) {
+    return parity == rfid::Parity::even ? 'E' : parity == rfid::Parity::odd ? 'O' : 'N';
+}
+bool rfid_stats_changed(const rfid::StreamStats& a, const rfid::StreamStats& b) {
+    return a.frames_ok != b.frames_ok || a.rejected() != b.rejected() || a.discarded_bytes != b.discarded_bytes
+        || a.line_errors != b.line_errors || a.overflows != b.overflows;
+}
+}
+#endif
 #include <charconv>
 #include <cstdio>
 
@@ -152,6 +183,19 @@ extern "C" void app_main() {
 #if CONFIG_MM_DEV_UART_DIAG
     start_dev_uart_sniffer(); // Own task; never touches Core, BLE or the state mutex.
 #endif
+#if CONFIG_MM_RFID_UART_READER
+    // Polled non-blocking from this loop (bounded bytes per poll); no extra task.
+    Uart1RfidSource rfid_source;
+    const bool rfid_ready = rfid_source.start(rfid_module, CONFIG_MM_RFID_UART_RX_PIN);
+    rfid::UartRfidReader rfid_reader(rfid_source);
+    rfid::StreamStats rfid_logged{};
+    // Configuration only; chip numbers and raw frames are never logged.
+    ESP_LOGI(tag, "rfid module=%s decoder=%.*s uart=UART1 rx=GPIO%d %lu %u%c%u receive-only state=%s",
+        CONFIG_MM_RFID_MODULE_ID, static_cast<int>(rfid_module.decoder_name.size()), rfid_module.decoder_name.data(),
+        CONFIG_MM_RFID_UART_RX_PIN, static_cast<unsigned long>(rfid_module.uart.baud),
+        static_cast<unsigned>(rfid_module.uart.data_bits), parity_letter(rfid_module.uart.parity),
+        static_cast<unsigned>(rfid_module.uart.stop_bits), rfid_ready ? "ready" : "DISABLED");
+#endif
     gpio_config_t button{};
     button.pin_bit_mask = 1ULL << GPIO_NUM_9; button.mode = GPIO_MODE_INPUT; button.pull_up_en = GPIO_PULLUP_ENABLE;
     ESP_ERROR_CHECK(gpio_config(&button));
@@ -199,6 +243,14 @@ extern "C" void app_main() {
                 to_string(*result).data(), identity.claimed() ? "yes" : "no");
         }
 #endif
+#if CONFIG_MM_RFID_UART_READER
+        if (rfid_ready) {
+            if (const auto result = core.poll_reader(rfid_reader)) {
+                ESP_LOGI(tag, "rfid capture=%s claimed=%s clock=UNKNOWN",
+                    to_string(*result).data(), identity.claimed() ? "yes" : "no");
+            }
+        }
+#endif
         const bool claim = identity.in_claim_mode();
         if (old_claim != claim) { peripheral.refresh_advertisement(); old_claim = claim; }
 #if CONFIG_MM_DEV_SYNTHETIC_INPUT
@@ -218,6 +270,22 @@ extern "C" void app_main() {
             ESP_LOGI(tag, "alive heap=%lu storage=%s fw=%s", static_cast<unsigned long>(esp_get_free_heap_size()),
                 observations.healthy() ? "ready" : "error", firmware_git);
             heartbeat = now + 10000;
+#if CONFIG_MM_RFID_UART_READER
+            const auto& rfid_stats = rfid_reader.stats();
+            if (rfid_stats_changed(rfid_stats, rfid_logged)) {
+                ESP_LOGI(tag, "rfid frames=%llu rejected=%llu framing=%llu checksum=%llu character=%llu range=%llu "
+                    "discarded=%llu line_errors=%llu overflows=%llu",
+                    static_cast<unsigned long long>(rfid_stats.frames_ok), static_cast<unsigned long long>(rfid_stats.rejected()),
+                    static_cast<unsigned long long>(rfid_stats.rejected_framing),
+                    static_cast<unsigned long long>(rfid_stats.rejected_checksum),
+                    static_cast<unsigned long long>(rfid_stats.rejected_character),
+                    static_cast<unsigned long long>(rfid_stats.rejected_range),
+                    static_cast<unsigned long long>(rfid_stats.discarded_bytes),
+                    static_cast<unsigned long long>(rfid_stats.line_errors),
+                    static_cast<unsigned long long>(rfid_stats.overflows));
+                rfid_logged = rfid_stats;
+            }
+#endif
         }
         xSemaphoreGiveRecursive(mutex); vTaskDelay(pdMS_TO_TICKS(25));
     }
