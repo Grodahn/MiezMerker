@@ -1,3 +1,19 @@
+# Shared DevTerm infrastructure
+
+Before working on our internal field-alpha test instance, authorized operators
+and agents must consult the [private DevTerm operations repository](https://github.com/Grodahn/DevTerm).
+Read `AGENTS.md`, `INVENTORY.md`, `STATUS.md`, `PORTS.md`, `SERVICES.md`,
+`docs/services/miezmerker.md`, `docs/deployment.md` and `docs/backup-restore.md`.
+Development and independent installations require no private access.
+
+MiezMerker owns the application (firmware, PWA and backend), CI, release
+artifacts, deployment contract and [portable pull client](docs/deployment-artifacts.md#pull-client-contract).
+DevTerm owns host configuration, NixOS modules, systemd, Caddy, PostgreSQL
+operations, credentials, backups and monitoring for our instance. Check shared
+dependencies and coordinate changes to avoid disrupting other services.
+Document persistent infrastructure changes and recovery steps in DevTerm.
+Keep host details and secrets out of public docs, issues and PRs.
+
 # Development and testing
 
 Follow the ordered **0 → A → R → B → C** process in

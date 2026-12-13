@@ -270,7 +270,9 @@ Host-/Recovery-Abnahme bleibt separat.
 
 Details: [Deployment-Artefakte und Pull-Client](docs/deployment-artifacts.md),
 [SYSADMIN-Betrieb](docs/sysadmin.md), [Katzenfotos und Backups](docs/cat-photos.md).
-Den Betrieb auf dem gemeinsam genutzten Heimserver beschreibt die
+Für [eigene Installationen](docs/deployment-artifacts.md#independent-installation)
+genügt die öffentliche Dokumentation. Nur berechtigte Betreiber haben Zugriff
+auf die interne Betriebsdokumentation unserer Feld-Alpha-Testinstanz auf der
 [DevTerm-Dienstseite für MiezMerker](https://github.com/Grodahn/DevTerm/blob/main/docs/services/miezmerker.md).
 
 ## Dokumentation
@@ -467,8 +469,9 @@ migrations require explicit local approval and backup. Host configuration,
 HTTPS, persistent PostgreSQL, photos and issuer keys are operator-managed.
 Application rollback does not revert database migrations. Production deployment
 requires a separately approved release and signed-time configuration.
-See [MiezMerker on DevTerm](https://github.com/Grodahn/DevTerm/blob/main/docs/services/miezmerker.md)
-for operations on the shared home server.
+Follow the public [independent installation guide](docs/deployment-artifacts.md#independent-installation).
+Only authorized operators can access [MiezMerker on DevTerm](https://github.com/Grodahn/DevTerm/blob/main/docs/services/miezmerker.md),
+the internal operations guide for our field-alpha test instance.
 
 ### Documentation
 
